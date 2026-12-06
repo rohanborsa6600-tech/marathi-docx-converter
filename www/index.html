@@ -1617,7 +1617,7 @@
 
         try {
           await social.initialize({ google: { webClientId: GOOGLE_WEB_CLIENT_ID } });
-          const gRes = await social.login({ provider: "google", options: { scopes: ["email", "profile"] } });
+          const gRes = await social.login({ provider: "google", options: {} });
           const idToken = (gRes && gRes.result && gRes.result.idToken) || "";
           const profile = (gRes && gRes.result && gRes.result.profile) || {};
 

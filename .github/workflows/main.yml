@@ -1,4 +1,4 @@
-name: Build Android APK (Auto-Update + Google Login)
+name: Build Android APK
 on:
 push:
 branches: [ main, master ]
@@ -18,34 +18,10 @@ uses: actions/setup-java@v4
 with:
 distribution: 'temurin'
 java-version: '17'
-- name: Configure Capacitor (Auto-Update + SocialLogin) & Add Android
+- name: Configure Capacitor & Add Android
 run: |
-cat << 'EOF' > package.json
-{
-"name": "marathi-docx-converter",
-"version": "1.0.0",
-"dependencies": {
-"@capacitor/android": "^6.1.2",
-"@capacitor/core": "^6.1.2",
-"@capgo/capacitor-social-login": "^6.0.0"
-},
-"devDependencies": {
-"@capacitor/cli": "^6.1.2"
-}
-}
-EOF
-cat << 'EOF' > capacitor.config.json
-{
-"appId": "com.marathi.shreeuni",
-"appName": "Marathi DOCX Converter",
-"webDir": "www",
-"server": {
-"url": "https://rohanborsa6600-tech.github.io/marathi-docx-converter/www/",
-"cleartext": false,
-"androidScheme": "https"
-}
-}
-EOF
+node -e "require('fs').writeFileSync('package.json', JSON.stringify({name:'marathi-docx-converter',version:'1.0.0',dependencies:{'@capacitor/android':'^6.1.2','@capacitor/core':'^6.1.2','@capgo/capacitor-social-login':'^6.0.0'},devDependencies:{'@capacitor/cli':'^6.1.2'}}, null, 2))"
+node -e "require('fs').writeFileSync('capacitor.config.json', JSON.stringify({appId:'com.marathi.shreeuni',appName:'Marathi DOCX Converter',webDir:'www',server:{url:'https://rohanborsa6600-tech.github.io/marathi-docx-converter/www/',cleartext:false,androidScheme:'https'}}, null, 2))"
 npm install
 npx cap add android
 npx cap sync android
@@ -62,14 +38,15 @@ convert assets/icon.png -resize 96x96 android/app/src/main/res/mipmap-xhdpi/ic_l
 convert assets/icon.png -resize 144x144 android/app/src/main/res/mipmap-xxhdpi/ic_launcher.png
 convert assets/icon.png -resize 192x192 android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png
 cp android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png android/app/src/main/res/mipmap-xxxhdpi/ic_launcher_round.png
-- name: Print Debug SHA-1 (For Google Cloud Console)
-run: |
-keytool -list -v -keystore ~/.android/debug.keystore -alias androiddebugkey -storepass android -keypass android | grep SHA1 || true
 - name: Build Debug APK
 run: |
 cd android
 chmod +x gradlew
 ./gradlew assembleDebug
+- name: Print Debug SHA-1
+run: |
+cd android
+./gradlew signingReport | grep -E "SHA1:|SHA-1:" || true
 - name: Upload APK Artifact
 uses: actions/upload-artifact@v4
 with:

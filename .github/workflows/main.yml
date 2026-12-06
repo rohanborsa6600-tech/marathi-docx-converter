@@ -76,6 +76,17 @@ jobs:
           chmod +x gradlew
           ./gradlew assembleDebug
 
+                - name: Build Debug APK
+        run: |
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleDebug
+
+      - name: Print Debug SHA-1
+        run: |
+          keytool -list -v -keystore ~/.android/debug.keystore -alias androiddebugkey -storepass android -keypass android | grep SHA1
+
+
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:

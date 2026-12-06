@@ -138,6 +138,47 @@
           लॉगिन / खाते सुरू करा
         </button>
       </form>
+
+      <div class="relative flex items-center py-1">
+        <div class="flex-grow border-t border-slate-300/70"></div>
+        <span class="shrink mx-3 text-[11px] font-semibold text-slate-500 uppercase">किंवा (OR)</span>
+        <div class="flex-grow border-t border-slate-300/70"></div>
+      </div>
+
+      <button id="btn-google-login" type="button" class="liquid-pill w-full py-3 rounded-2xl text-slate-800 text-sm font-semibold flex items-center justify-center gap-2.5 hover:bg-white/80 transition">
+        <svg class="w-4 h-4" viewBox="0 0 24 24" aria-hidden="true">
+          <path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17z"/>
+          <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24z"/>
+          <path fill="#FBBC05" d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14z"/>
+          <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96z"/>
+        </svg>
+        Continue with Google
+      </button>
+    </div>
+  </section>
+
+  <!-- PENDING APPROVAL SCREEN (WHATSAPP VERIFY) -->
+  <section id="pending-screen" class="hidden min-h-screen flex items-center justify-center p-4">
+    <div class="liquid-glass-strong rounded-[30px] max-w-md w-full p-6 sm:p-7 text-center space-y-5">
+      <div class="mx-auto w-14 h-14 rounded-2xl bg-amber-500/15 text-amber-600 border border-amber-300/70 flex items-center justify-center">
+        <i data-lucide="shield-check" class="w-7 h-7"></i>
+      </div>
+      <div class="space-y-1.5">
+        <h2 class="text-lg font-bold text-slate-900">खाते पडताळणी प्रलंबित आहे (Pending)</h2>
+        <p id="pending-user-info" class="text-xs sm:text-sm text-slate-600 leading-relaxed"></p>
+      </div>
+      <div class="space-y-2.5">
+        <a id="btn-wa-verify" href="#" target="_blank" rel="noopener" class="w-full py-3.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold shadow-sm flex items-center justify-center gap-2 transition">
+          <i data-lucide="message-circle" class="w-4 h-4"></i>
+          Verify on WhatsApp
+        </a>
+        <button id="btn-check-approval" type="button" class="liquid-btn-primary w-full py-3 rounded-2xl text-white text-sm font-semibold">
+          मंजुरी तपासा (Check Approval)
+        </button>
+        <button id="btn-pending-logout" type="button" class="liquid-pill w-full py-2.5 rounded-2xl text-slate-700 text-xs font-semibold">
+          दुसरे खाते वापरा (Logout)
+        </button>
+      </div>
     </div>
   </section>
 
@@ -253,6 +294,8 @@
     // 0. CLOUD CONFIG — तुमची Google Apps Script Web App URL येथे पेस्ट करा
     // =========================================================================
     const API_URL = "https://script.google.com/macros/s/AKfycbzCdvQqv5G-ZM_MZMhf0h7KA-f3XU-OcMlZ1jMe0aHCGui__TQu7JePy1rJg4XMvv2X/exec";
+    const GOOGLE_WEB_CLIENT_ID = "504143282856-88t41b26q1vegb6p38d96d78huspdq4g.apps.googleusercontent.com";
+    const ADMIN_WHATSAPP = "917600766076"; // तुमचा १० अंकी WhatsApp नंबर 91 पुढे लावून टाका (उदा. 919822012345)
     const IS_DEMO_MODE = API_URL.includes("PASTE_YOUR");
 
     // =========================================================================
@@ -1265,10 +1308,28 @@
       try { localStorage.removeItem("shreeuni_session"); } catch {}
     }
 
-    function enterApp(user, pinHash) {
+    function showPendingScreen(user, pinHash) {
       state.user = user;
       state.pinHash = pinHash;
       document.getElementById("auth-screen").classList.add("hidden");
+      document.getElementById("app-shell").classList.add("hidden");
+      document.getElementById("pending-screen").classList.remove("hidden");
+      document.getElementById("pending-user-info").textContent =
+        `ID: ${user.user_id} • नाव: ${user.name} • नंबर: ${user.mobile}. खरा नंबर पडताळण्यासाठी खालील WhatsApp बटणावर क्लिक करून मेसेज पाठवा.`;
+      const msg = encodeURIComponent(`नमस्कार, कृपया माझे मराठी DOCX कन्व्हर्टर खाते सुरू करा.\nID: ${user.user_id}\nनाव: ${user.name}\nमोबाईल: ${user.mobile}`);
+      document.getElementById("btn-wa-verify").href = `https://wa.me/${ADMIN_WHATSAPP}?text=${msg}`;
+      lucide.createIcons();
+    }
+
+    function enterApp(user, pinHash) {
+      if (user && user.status === "Pending") {
+        showPendingScreen(user, pinHash);
+        return;
+      }
+      state.user = user;
+      state.pinHash = pinHash;
+      document.getElementById("auth-screen").classList.add("hidden");
+      document.getElementById("pending-screen").classList.add("hidden");
       document.getElementById("app-shell").classList.remove("hidden");
       document.getElementById("header-user-name").textContent = `${user.name} (${user.user_id})`;
       updateDirectionUI();
@@ -1502,6 +1563,10 @@
         const name = document.getElementById("auth-name").value.trim();
         const mobile = document.getElementById("auth-mobile").value.trim();
         const pin = document.getElementById("auth-pin").value.trim();
+        if (!/^[6-9]\d{9}$/.test(mobile) || /^(\d)\1{9}$/.test(mobile)) {
+          showToast("कृपया वैध १०-अंकी मोबाईल नंबर टाका.", "error");
+          return;
+        }
         const pinHash = await sha256Hex(pin);
 
         if (IS_DEMO_MODE || localPreviewBypass) {
@@ -1532,6 +1597,79 @@
         } finally {
           btn.disabled = false;
           btn.textContent = "लॉगिन / खाते सुरू करा";
+        }
+      });
+
+      document.getElementById("btn-google-login").addEventListener("click", async () => {
+        const online = await checkOnlineGate();
+        if (!online) return;
+
+        if (GOOGLE_WEB_CLIENT_ID.includes("PASTE_YOUR")) {
+          showToast("Google Login साठी GOOGLE_WEB_CLIENT_ID सेट करा (तोपर्यंत Mobile + PIN वापरा).", "error");
+          return;
+        }
+
+        const social = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.SocialLogin;
+        if (!social) {
+          showToast("Google Login फक्त Android APK मध्ये चालेल; ब्राउझरवर Mobile + PIN वापरा.", "info");
+          return;
+        }
+
+        try {
+          await social.initialize({ google: { webClientId: GOOGLE_WEB_CLIENT_ID } });
+          const gRes = await social.login({ provider: "google", options: { scopes: ["email", "profile"] } });
+          const idToken = (gRes && gRes.result && gRes.result.idToken) || "";
+          const profile = (gRes && gRes.result && gRes.result.profile) || {};
+
+          const res = await fetch(API_URL, {
+            method: "POST",
+            body: JSON.stringify({
+              action: "google_login",
+              id_token: idToken,
+              email: profile.email || "",
+              name: profile.name || "",
+              device_id: navigator.userAgent.slice(0, 60)
+            })
+          });
+          const data = await res.json();
+          if (!data.ok) throw new Error(data.error);
+          saveSession(data.user, data.pin_hash);
+          enterApp(data.user, data.pin_hash);
+        } catch (err) {
+          showToast(err.message || "Google Login failed", "error");
+        }
+      });
+
+      document.getElementById("btn-pending-logout").addEventListener("click", () => {
+        clearSession();
+        state.user = null;
+        document.getElementById("pending-screen").classList.add("hidden");
+        document.getElementById("auth-screen").classList.remove("hidden");
+      });
+
+      document.getElementById("btn-check-approval").addEventListener("click", async () => {
+        if (!state.user) return;
+        const btn = document.getElementById("btn-check-approval");
+        btn.disabled = true;
+        btn.textContent = "तपासत आहे...";
+        try {
+          const res = await fetch(`${API_URL}?action=check_status&user_id=${encodeURIComponent(state.user.user_id)}&pin_hash=${encodeURIComponent(state.pinHash)}&_t=${Date.now()}`);
+          const d = await res.json();
+          if (d.ok && d.status === "Active") {
+            state.user.status = "Active";
+            saveSession(state.user, state.pinHash);
+            enterApp(state.user, state.pinHash);
+            showToast("खाते सुरू झाले आहे!", "success");
+          } else if (d.status === "Blocked") {
+            showToast("तुमचे खाते Admin ने बंद केले आहे.", "error");
+          } else {
+            showToast("अजून Admin कडून मंजुरी मिळालेली नाही.", "info");
+          }
+        } catch {
+          showToast("नेटवर्क त्रुटी.", "error");
+        } finally {
+          btn.disabled = false;
+          btn.textContent = "मंजुरी तपासा (Check Approval)";
         }
       });
 

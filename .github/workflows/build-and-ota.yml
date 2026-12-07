@@ -17,28 +17,39 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: "20"
+          node-version: "22"
 
-      - name: Install Obfuscator
-        run: npm install -g javascript-obfuscator
+      - name: Install Obfuscator Locally
+        run: npm install --no-save javascript-obfuscator
 
       - name: Obfuscate HTML & Generate version.json
         run: |
           mkdir -p dist
-          cp www/index.html dist/index.html
+          if [ -f "www/index.html" ]; then
+            cp www/index.html dist/index.html
+          elif [ -f "index.html" ]; then
+            cp index.html dist/index.html
+          else
+            echo "index.html not found!" && exit 1
+          fi
           node -e '
             const fs = require("fs");
             const obf = require("javascript-obfuscator");
+            const openTag = String.fromCharCode(60) + "script>";
+            const closeTag = String.fromCharCode(60) + "/script>";
             let html = fs.readFileSync("dist/index.html", "utf8");
-            html = html.replace(/<script>([\s\S]*?)<\/script>/, (_, js) => {
+            const start = html.lastIndexOf(openTag);
+            const end = html.lastIndexOf(closeTag);
+            if (start !== -1 && end > start) {
+              const js = html.slice(start + openTag.length, end);
               const res = obf.obfuscate(js, {
                 compact: true,
-                controlFlowFlattening: true,
+                controlFlowFlattening: false,
                 stringArray: true,
                 stringArrayEncoding: ["base64"]
               });
-              return "<script>" + res.getObfuscatedCode() + "</script>";
-            });
+              html = html.slice(0, start) + openTag + res.getObfuscatedCode() + closeTag + html.slice(end + closeTag.length);
+            }
             fs.writeFileSync("dist/index.html", html);
           '
           SHA=$(sha256sum dist/index.html | awk '{print $1}')

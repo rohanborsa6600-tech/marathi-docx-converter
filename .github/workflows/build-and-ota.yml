@@ -1,0 +1,120 @@
+name: Build Obfuscated OTA & Android APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+jobs:
+  build-ota:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Repo
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Install Obfuscator
+        run: npm install -g javascript-obfuscator
+
+      - name: Obfuscate HTML & Generate version.json
+        run: |
+          mkdir -p dist
+          cp www/index.html dist/index.html
+          node -e '
+            const fs = require("fs");
+            const obf = require("javascript-obfuscator");
+            let html = fs.readFileSync("dist/index.html", "utf8");
+            html = html.replace(/<script>([\s\S]*?)<\/script>/, (_, js) => {
+              const res = obf.obfuscate(js, {
+                compact: true,
+                controlFlowFlattening: true,
+                deadCodeInjection: false,
+                stringArray: true,
+                stringArrayEncoding: ["base64"]
+              });
+              return "<script>" + res.getObfuscatedCode() + "</script>";
+            });
+            fs.writeFileSync("dist/index.html", html);
+          '
+          SHA=$(sha256sum dist/index.html | awk '{print $1}')
+          echo "{\"version\":\"3.1.0\",\"sha256\":\"$SHA\"}" > dist/version.json
+
+      - name: Upload Obfuscated Bundle for Next Job
+        uses: actions/upload-artifact@v4
+        with:
+          name: ota-dist
+          path: dist/
+
+      - name: Upload Pages Artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+
+  deploy-pages:
+    needs: build-ota
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
+
+  build-apk:
+    needs: build-ota
+    if: ${{ vars.ENABLE_APK_BUILD == 'true' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Repo
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: "temurin"
+          java-version: "17"
+
+      - name: Download Obfuscated www/index.html
+        uses: actions/download-artifact@v4
+        with:
+          name: ota-dist
+          path: www
+
+      - name: Install Dependencies & Sync Capacitor
+        run: |
+          npm ci
+          npx cap sync android
+
+      - name: Decode Keystore
+        run: echo "${{ secrets.KEYSTORE_BASE64 }}" | base64 -d > android/app/release.keystore
+
+      - name: Build Signed Release APK
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleRelease \
+            -Pandroid.injected.signing.store.file=release.keystore \
+            -Pandroid.injected.signing.store.password="${{ secrets.KEYSTORE_PASSWORD }}" \
+            -Pandroid.injected.signing.key.alias="${{ secrets.KEY_ALIAS }}" \
+            -Pandroid.injected.signing.key.password="${{ secrets.KEY_PASSWORD }}"
+
+      - name: Upload Signed APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: MarathiConverter-Release-APK
+          path: android/app/build/outputs/apk/release/app-release.apk

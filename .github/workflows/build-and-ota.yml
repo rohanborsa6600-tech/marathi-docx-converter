@@ -1,4 +1,4 @@
-name: Build OTA & Android APK
+name: Build Safe OTA & Deploy Pages
 
 on:
   push:
@@ -19,7 +19,7 @@ jobs:
         with:
           node-version: "22"
 
-      - name: Install Safe Minifier
+      - name: Install Terser Locally
         run: npm install --no-save terser
 
       - name: Minify HTML & Generate version.json
@@ -43,12 +43,15 @@ jobs:
               const end = html.lastIndexOf(closeTag);
               if (start !== -1 && end > start) {
                 const js = html.slice(start + openTag.length, end);
-                const res = await minify(js, { compress: true, mangle: true });
-                if (res.code) {
-                  html = html.slice(0, start) + openTag + res.code + closeTag + html.slice(end + closeTag.length);
-                }
+                const res = await minify(js, {
+                  compress: true,
+                  mangle: true,
+                  format: { ascii_only: true }
+                });
+                if (!res || !res.code) throw new Error("Terser minify failed");
+                html = html.slice(0, start) + openTag + res.code + closeTag + html.slice(end + closeTag.length);
               }
-              fs.writeFileSync("dist/index.html", html);
+              fs.writeFileSync("dist/index.html", html, "utf8");
             })();
           '
           SHA=$(sha256sum dist/index.html | awk '{print $1}')

@@ -419,6 +419,7 @@
     const APP_VERSION = "3.1.0";
     const API_URL = "https://visionadx.rohanborsa6600.workers.dev";
     const IS_DEMO_MODE = API_URL.includes("PASTE_YOUR");
+    let localPreviewBypass = false;
 
     // =========================================================================
     // 1. SHREE-DEV7-0708 <-> UNICODE BIDIRECTIONAL ENGINE (COMPLETE & FIXED)
@@ -558,7 +559,7 @@
         "ष्ट": "ï²", "ष्ठ": "ð²", "स्त्र": "ó", "त्र्य": "Í"
       };
 
-      const C_DEV = "[क-हक़-य़ळ]";
+      const C_DEV = "[\u0915-\u0939\u0958-\u095F\u0933]";
       const U2S_SYLLABLE_RE = new RegExp(
         `(\u0930\u094D)?((?:${C_DEV}\u093C?\u094D)*${C_DEV}\u093C?)([ािीुूृेैोौॉॅ])?([ंःँ])?`,
         "g"
@@ -742,12 +743,12 @@
           return body + outMatra + (repha ? "©" : "") + outSign;
         });
 
-        s = s.replace(/[अआइईउऊऋएऐओऔऑॲऍ]/g, (v) => U2S_VOWELS[v] ?? v);
-        s = s.replace(/[ंःँ्।॥ऽॐ]/g, (ch) => U2S_SIGNS[ch] ?? ch);
+        s = s.replace(/[\u0905\u0906\u0907\u0908\u0909\u090A\u090B\u090F\u0910\u0913\u0914\u0911\u0972\u090D]/g, (v) => U2S_VOWELS[v] ?? v);
+        s = s.replace(/[\u0902\u0903\u0901\u094D\u0964\u0965\u093D\u0950]/g, (ch) => U2S_SIGNS[ch] ?? ch);
 
         if (convertDigits) {
           const dMap = { "०":"0","१":"1","२":"2","३":"3","४":"4","५":"5","६":"6","७":"7","८":"8","९":"9" };
-          s = s.replace(/[०-९]/g, (d) => dMap[d]);
+          s = s.replace(/[\u0966-\u096F]/g, (d) => dMap[d]);
         }
 
         return s;
@@ -872,7 +873,7 @@
 
     function splitMixedDevanagariSegments(text) {
       const segments = [];
-      const re = /([\u0900-\u097F]+(?:[\s.,;:!?'"()\-—–/]*[\u0900-\u097F]+)*)|([^\u0900-\u097F]+)/g;
+      const re = /([\u0900-\u097F]+(?:[\s.,;:!?'"()\-\u2014\u2013/]*[\u0900-\u097F]+)*)|([^\u0900-\u097F]+)/g;
       let m;
       while ((m = re.exec(text)) !== null) {
         if (m[1]) segments.push({ isDev: true, text: m[1] });
@@ -959,7 +960,7 @@
             if (options.direction === "u2s") {
               if (!DEVANAGARI_RE.test(origText)) continue;
 
-              if (options.preserveLatin && /[^\u0900-\u097F\s0-9.,;:!?'"()\-—–/&\[\]]/.test(origText)) {
+              if (options.preserveLatin && /[^\u0900-\u097F\s0-9.,;:!?'"()\-\u2014\u2013/&\[\]]/.test(origText)) {
                 const segments = splitMixedDevanagariSegments(origText);
                 if (segments.length > 1 && tNodes.length === 1) {
                   const parent = rEl.parentNode;
@@ -1277,7 +1278,6 @@
       await triggerDownload(blob, filename);
     }
 
-    let localPreviewBypass = false;
 
     function compareSemVer(a, b) {
       const pa = String(a || "0").split(".").map(Number);

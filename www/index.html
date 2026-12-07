@@ -1758,31 +1758,33 @@
           showToast("Google Sign-In SDK not loaded. Check internet connection.", "error");
           return;
         }
-        // Native Capacitor Android APK Google Sign-In (avoids WebView sessionStorage redirect error)
+        // Native Capacitor Android APK Google Sign-In (never fall back to signInWithRedirect in APK)
         if (window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform()) {
           const fbPlugin = window.Capacitor.Plugins && window.Capacitor.Plugins.FirebaseAuthentication;
-          if (fbPlugin && fbPlugin.signInWithGoogle) {
-            const btn = document.getElementById("btn-google-signin");
-            const btnTxt = document.getElementById("btn-google-signin-text");
-            if (btn) btn.disabled = true;
-            if (btnTxt) btnTxt.textContent = "Opening Google...";
-            try {
-              const nativeRes = await fbPlugin.signInWithGoogle();
-              const googleIdToken = nativeRes && nativeRes.credential && nativeRes.credential.idToken;
-              if (!googleIdToken) throw new Error("Google ID token not received from Android");
-              const cred = firebase.auth.GoogleAuthProvider.credential(googleIdToken);
-              const userCred = await firebaseAuth.signInWithCredential(cred);
-              if (userCred && userCred.user) {
-                await completeGoogleBackendLogin(userCred.user);
-                return;
-              }
-            } catch (natErr) {
-              showToast((natErr && natErr.message) || "Android Google Sign-In failed", "error");
+          if (!fbPlugin || !fbPlugin.signInWithGoogle) {
+            showToast("Please install the latest Android APK (Native Google Sign-In plugin missing in this APK).", "error");
+            return;
+          }
+          const btn = document.getElementById("btn-google-signin");
+          const btnTxt = document.getElementById("btn-google-signin-text");
+          if (btn) btn.disabled = true;
+          if (btnTxt) btnTxt.textContent = "Opening Google...";
+          try {
+            const nativeRes = await fbPlugin.signInWithGoogle();
+            const googleIdToken = nativeRes && nativeRes.credential && nativeRes.credential.idToken;
+            if (!googleIdToken) throw new Error("Google ID token not received from Android");
+            const cred = firebase.auth.GoogleAuthProvider.credential(googleIdToken);
+            const userCred = await firebaseAuth.signInWithCredential(cred);
+            if (userCred && userCred.user) {
+              await completeGoogleBackendLogin(userCred.user);
               return;
-            } finally {
-              if (btn) btn.disabled = false;
-              if (btnTxt) btnTxt.textContent = "Continue with Google";
             }
+          } catch (natErr) {
+            showToast((natErr && natErr.message) || "Android Google Sign-In failed", "error");
+            return;
+          } finally {
+            if (btn) btn.disabled = false;
+            if (btnTxt) btnTxt.textContent = "Continue with Google";
           }
         }
         const provider = new firebase.auth.GoogleAuthProvider();

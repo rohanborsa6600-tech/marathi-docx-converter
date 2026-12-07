@@ -1,0 +1,39 @@
+{
+  "project_info": {
+    "project_number": "143419325285",
+    "project_id": "marathi-docx-converter-12933",
+    "storage_bucket": "marathi-docx-converter-12933.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:143419325285:android:4961d9d6b7a15eb90b7f8c",
+        "android_client_info": {
+          "package_name": "com.adx.converter"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "143419325285-m5sdinq2pkusmfqp6ndmp2kqcdaeg6jg.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCbURpJqkFjSWGT-0I99OBsE32mtRJZELw"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "143419325285-m5sdinq2pkusmfqp6ndmp2kqcdaeg6jg.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

@@ -1,70 +1,2094 @@
-name: Build Obfuscated OTA & Android APK
+<!DOCTYPE html>
+<html lang="mr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#e8eefc" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <title>मराठी DOCX कन्व्हर्टर • Liquid Glass</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+Devanagari:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --glass-bg: rgba(255, 255, 255, 0.58);
+      --glass-bg-strong: rgba(255, 255, 255, 0.74);
+      --glass-border: rgba(255, 255, 255, 0.72);
+      --glass-shadow: 0 18px 45px -15px rgba(30, 41, 82, 0.16), inset 0 1px 1px rgba(255, 255, 255, 0.85);
+    }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Inter', 'Noto Sans Devanagari', system-ui, sans-serif;
+      background:
+        radial-gradient(circle at 12% 14%, rgba(99, 102, 241, 0.22), transparent 38%),
+        radial-gradient(circle at 88% 18%, rgba(56, 189, 248, 0.24), transparent 40%),
+        radial-gradient(circle at 75% 84%, rgba(168, 85, 247, 0.18), transparent 42%),
+        radial-gradient(circle at 18% 82%, rgba(45, 212, 191, 0.16), transparent 40%),
+        linear-gradient(155deg, #eef4ff 0%, #f5f3ff 52%, #ecfeff 100%);
+      background-attachment: fixed;
+      color: #0f172a;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .font-devanagari {
+      font-family: 'Noto Sans Devanagari', -apple-system, BlinkMacSystemFont, 'Inter', sans-serif;
+    }
+    .liquid-glass {
+      background: var(--glass-bg);
+      backdrop-filter: blur(28px) saturate(190%);
+      -webkit-backdrop-filter: blur(28px) saturate(190%);
+      border: 1px solid var(--glass-border);
+      box-shadow: var(--glass-shadow);
+    }
+    .liquid-glass-strong {
+      background: var(--glass-bg-strong);
+      backdrop-filter: blur(34px) saturate(200%);
+      -webkit-backdrop-filter: blur(34px) saturate(200%);
+      border: 1px solid rgba(255, 255, 255, 0.85);
+      box-shadow: 0 24px 55px -16px rgba(15, 23, 42, 0.22), inset 0 1px 1.5px rgba(255, 255, 255, 0.95);
+    }
+    .liquid-pill {
+      background: rgba(255, 255, 255, 0.45);
+      backdrop-filter: blur(20px) saturate(180%);
+      -webkit-backdrop-filter: blur(20px) saturate(180%);
+      border: 1px solid rgba(255, 255, 255, 0.65);
+      box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.7);
+    }
+    .liquid-btn-primary {
+      background: linear-gradient(135deg, #4f46e5 0%, #2563eb 60%, #0ea5e9 100%);
+      box-shadow: 0 10px 24px -6px rgba(59, 130, 246, 0.45), inset 0 1px 1px rgba(255, 255, 255, 0.45);
+      transition: transform 0.15s ease, box-shadow 0.2s ease, opacity 0.2s ease;
+    }
+    .liquid-btn-primary:active { transform: scale(0.98); }
+    .liquid-input {
+      background: rgba(255, 255, 255, 0.62);
+      border: 1px solid rgba(255, 255, 255, 0.8);
+      box-shadow: inset 0 1px 2px rgba(15, 23, 42, 0.05);
+      backdrop-filter: blur(12px);
+    }
+    .liquid-input:focus {
+      background: rgba(255, 255, 255, 0.88);
+      border-color: rgba(79, 70, 229, 0.6);
+      outline: none;
+      box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.16);
+    }
+    .drop-active {
+      border-color: #4f46e5 !important;
+      background: rgba(238, 242, 255, 0.8) !important;
+    }
+  </style>
+</head>
+<body class="min-h-screen antialiased">
+  <div id="toast-container" class="fixed bottom-5 right-4 left-4 sm:left-auto z-50 flex flex-col gap-2 sm:max-w-sm"></div>
 
-on:
-  push:
-    branches: [main]
-  workflow_dispatch:
+  <div id="offline-gate" class="hidden fixed inset-0 z-40 bg-slate-900/35 backdrop-blur-md flex items-center justify-center p-4">
+    <div class="liquid-glass-strong rounded-[28px] max-w-sm w-full p-6 text-center space-y-4">
+      <div class="mx-auto w-14 h-14 rounded-2xl bg-rose-500/15 text-rose-600 border border-rose-200/70 flex items-center justify-center shadow-inner">
+        <i data-lucide="wifi-off" class="w-7 h-7"></i>
+      </div>
+      <h2 class="text-lg font-bold text-slate-900 tracking-tight">इंटरनेट कनेक्शन आवश्यक आहे</h2>
+      <p id="offline-reason" class="text-xs sm:text-sm text-slate-600 leading-relaxed">
+        हे अ‍ॅप वापरण्यासाठी कृपया मोबाईल डेटा किंवा Wi-Fi चालू करा आणि पुन्हा प्रयत्न करा.
+      </p>
+      <div class="flex flex-col gap-2.5 pt-1">
+        <button id="btn-retry-online" type="button" class="liquid-btn-primary w-full py-3 rounded-2xl text-white text-sm font-semibold">
+          पुन्हा तपासा (Retry)
+        </button>
+        <button id="btn-demo-bypass" type="button" class="hidden w-full py-2.5 rounded-2xl liquid-pill text-slate-700 text-xs font-semibold">
+          Preview Demo Mode मध्ये पहा
+        </button>
+      </div>
+    </div>
+  </div>
 
-permissions:
-  contents: read
-  pages: write
-  id-token: write
+  <div id="update-modal" class="hidden fixed inset-0 z-50 bg-slate-900/45 backdrop-blur-md flex items-center justify-center p-4">
+    <div class="liquid-glass-strong rounded-[28px] max-w-sm w-full p-6 text-center space-y-4">
+      <div class="mx-auto w-14 h-14 rounded-2xl bg-indigo-500/15 text-indigo-600 border border-indigo-200/70 flex items-center justify-center shadow-inner">
+        <i data-lucide="sparkles" class="w-7 h-7"></i>
+      </div>
+      <h2 class="text-lg font-bold text-slate-900 tracking-tight">नवीन सुरक्षितता अपडेट उपलब्ध आहे</h2>
+      <p id="update-modal-desc" class="text-xs sm:text-sm text-slate-600 leading-relaxed">
+        तुमच्या खात्याच्या व दस्तऐवजांच्या सुरक्षेसाठी ही नवीन आवृत्ती अपडेट करणे आवश्यक आहे.
+      </p>
+      <div class="text-left bg-white/65 border border-white/80 rounded-2xl p-3.5 space-y-1.5 text-xs text-slate-700">
+        <div class="font-bold text-indigo-700">या अपडेटमध्ये काय नवीन आहे?</div>
+        <div>• <strong>अधिक मजबूत सुरक्षा:</strong> अनोळखी डिव्हाइसपासून खात्याचे संरक्षण व सुरक्षित लॉगिन.</div>
+        <div>• <strong>ऑन-स्क्रीन SHREE-DEV7 कीबोर्ड:</strong> मोबाईलवर शब्द रिपेअर करण्यासाठी खास कीपॅड.</div>
+        <div>• <strong>अचूक जोडाक्षरे:</strong> दोन्ही दिशांनी सुधारित कन्व्हर्शन इंजिन.</div>
+      </div>
+      <div class="flex flex-col gap-2 pt-1">
+        <button id="btn-apply-update" type="button" class="liquid-btn-primary w-full py-3 rounded-2xl text-white text-sm font-semibold">
+          आता अपडेट करा (Update Now)
+        </button>
+        <button id="btn-dismiss-update" type="button" class="w-full py-2.5 rounded-2xl liquid-pill text-slate-700 text-xs font-semibold">
+          नंतर करा
+        </button>
+      </div>
+    </div>
+  </div>
 
-jobs:
-  build-ota:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: "22"
+  <div id="guide-modal" class="hidden fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-md flex items-center justify-center p-4">
+    <div class="liquid-glass-strong rounded-[28px] max-w-md w-full p-6 space-y-4 max-h-[90vh] overflow-y-auto">
+      <div class="flex items-center justify-between">
+        <div class="flex items-center gap-2.5">
+          <div class="w-10 h-10 rounded-2xl liquid-btn-primary text-white flex items-center justify-center shrink-0">
+            <i data-lucide="book-open" class="w-5 h-5"></i>
+          </div>
+          <div>
+            <h2 class="text-base font-bold text-slate-900">अ‍ॅप कसे वापरावे?</h2>
+            <p class="text-[11px] text-slate-500 font-medium">सोपी मार्गदर्शिका • VISION ADX</p>
+          </div>
+        </div>
+        <button id="btn-close-guide-x" type="button" class="p-2 rounded-xl liquid-pill text-slate-500 hover:text-slate-900">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
 
-      - name: Install Obfuscator Locally
-        run: npm install --no-save javascript-obfuscator
+      <div class="space-y-3 text-xs sm:text-sm text-slate-700">
+        <div class="bg-white/60 border border-white/80 rounded-2xl p-3.5 space-y-1">
+          <div class="font-bold text-indigo-700 flex items-center gap-1.5">
+            <span>१.</span> लॉगिन कसे करावे?
+          </div>
+          <p class="text-xs text-slate-600 leading-relaxed">
+            पहिल्यांदा तुमचे <strong>पूर्ण नाव, वैध १०-अंकी मोबाईल नंबर आणि ४-अंकी PIN</strong> टाकून खाते सुरू करा. पुढे त्याच नंबर व PIN ने कधीही लॉगिन करता येईल. <em>(हे अ‍ॅप वापरण्यासाठी इंटरनेट चालू असणे आवश्यक आहे.)</em>
+          </p>
+        </div>
 
-      - name: Obfuscate HTML & Generate version.json
-        run: |
-          mkdir -p dist
-          if [ -f "www/index.html" ]; then
-            cp www/index.html dist/index.html
-          elif [ -f "index.html" ]; then
-            cp index.html dist/index.html
-          else
-            echo "index.html not found!" && exit 1
-          fi
-          node -e '
-            const fs = require("fs");
-            const obf = require("javascript-obfuscator");
-            let html = fs.readFileSync("dist/index.html", "utf8");
-            html = html.replace(/<script>([\s\S]*?)<\/script>/, (_, js) => {
-              const res = obf.obfuscate(js, {
-                compact: true,
-                controlFlowFlattening: false,
-                stringArray: true,
-                stringArrayEncoding: ["base64"]
+        <div class="bg-white/60 border border-white/80 rounded-2xl p-3.5 space-y-1">
+          <div class="font-bold text-indigo-700 flex items-center gap-1.5">
+            <span>२.</span> DOCX फाईल कन्व्हर्ट कशी करावी?
+          </div>
+          <p class="text-xs text-slate-600 leading-relaxed">
+            वरच्या बारमधून दिशा निवडा (<strong>Unicode → SHREE-DEV7-0708</strong> किंवा उलट), मग <strong>DOCX फाईल निवडा</strong> वर टॅप करा. फाईलमधील Bold, Italic, रंग आणि टेबल्स जसेच्या तसे राहून लगेच Download व Share पर्याय येतील.
+          </p>
+        </div>
+
+        <div class="bg-white/60 border border-white/80 rounded-2xl p-3.5 space-y-1">
+          <div class="font-bold text-indigo-700 flex items-center gap-1.5">
+            <span>३.</span> My Files आणि Text टॅब
+          </div>
+          <p class="text-xs text-slate-600 leading-relaxed">
+            तुम्ही कन्व्हर्ट केलेल्या सर्व जुन्या फाईल्स <strong>My Files</strong> मध्ये सुरक्षित राहतात — तिथून तुम्ही Unicode किंवा Shree-Dev दोन्ही रूपे पुन्हा डाउनलोड करू शकता. <strong>Text</strong> टॅबमधून छोटा मजकूर थेट तपासता येतो.
+          </p>
+        </div>
+      </div>
+
+      <button id="btn-close-guide" type="button" class="liquid-btn-primary w-full py-3 rounded-2xl text-white text-sm font-semibold">
+        समजले, सुरू करा
+      </button>
+    </div>
+  </div>
+
+  <div id="legal-modal" class="hidden fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-md flex items-center justify-center p-4">
+    <div class="liquid-glass-strong rounded-[28px] max-w-md w-full p-6 space-y-4 max-h-[85vh] overflow-y-auto">
+      <div class="flex items-center justify-between">
+        <h2 id="legal-modal-title" class="text-base font-bold text-slate-900">Privacy Policy</h2>
+        <button id="btn-close-legal-x" type="button" class="p-2 rounded-xl liquid-pill text-slate-500 hover:text-slate-900">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+      <div id="legal-modal-body" class="text-xs sm:text-sm text-slate-600 leading-relaxed space-y-2.5"></div>
+      <button id="btn-close-legal" type="button" class="liquid-btn-primary w-full py-2.5 rounded-2xl text-white text-sm font-semibold">
+        बंद करा (Close)
+      </button>
+    </div>
+  </div>
+
+  <div id="report-modal" class="hidden fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-md flex items-center justify-center p-4">
+    <div class="liquid-glass-strong rounded-[28px] max-w-md w-full p-6 space-y-4">
+      <div class="flex items-center justify-between">
+        <h2 class="text-base font-bold text-slate-900">चुकीचा शब्द कळवा (Report Wrong Word)</h2>
+        <button id="btn-close-report-x" type="button" class="p-2 rounded-xl liquid-pill text-slate-500 hover:text-slate-900">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+      <p class="text-xs text-slate-600">कन्व्हर्शनमध्ये एखादा जोडाक्षर किंवा शब्द चुकला असल्यास येथे कळवा — Remote Patch द्वारे तो लगेच दुरुस्त होईल.</p>
+      <div class="space-y-3">
+        <div>
+          <label for="report-wrong-word" class="block text-xs font-semibold text-slate-700 mb-1">चुकीचा शब्द</label>
+          <input id="report-wrong-word" type="text" placeholder="उदा. कारणीेभूत" class="liquid-input font-devanagari w-full rounded-2xl px-3.5 py-2.5 text-sm text-slate-900" />
+        </div>
+        <div>
+          <label for="report-right-word" class="block text-xs font-semibold text-slate-700 mb-1">बरोबर शब्द (ऐच्छिक)</label>
+          <input id="report-right-word" type="text" placeholder="उदा. कारणीभूत" class="liquid-input font-devanagari w-full rounded-2xl px-3.5 py-2.5 text-sm text-slate-900" />
+        </div>
+      </div>
+      <button id="btn-submit-report" type="button" class="liquid-btn-primary w-full py-3 rounded-2xl text-white text-sm font-semibold">
+        अ‍ॅडमिनकडे पाठवा (Submit)
+      </button>
+    </div>
+  </div>
+
+  <section id="auth-screen" class="min-h-screen flex items-center justify-center p-4">
+    <div class="liquid-glass-strong rounded-[30px] max-w-md w-full p-6 sm:p-7 space-y-6">
+      <div class="flex items-center gap-3.5">
+        <div class="w-12 h-12 rounded-2xl liquid-btn-primary text-white flex items-center justify-center shrink-0">
+          <i data-lucide="sparkles" class="w-6 h-6"></i>
+        </div>
+        <div>
+          <h1 class="text-lg sm:text-xl font-bold text-slate-900 tracking-tight">मराठी DOCX कन्व्हर्टर</h1>
+          <p class="text-xs text-slate-500 font-medium">Unicode ↔ SHREE-DEV7-0708 • मराठी दस्तऐवज कन्व्हर्टर</p>
+        </div>
+      </div>
+
+      <div id="demo-banner" class="hidden bg-amber-400/15 border border-amber-300/60 text-amber-900 text-xs rounded-2xl p-3.5 backdrop-blur-md">
+        <strong>Preview Mode:</strong> सध्या डेमो मोड चालू आहे. लाईव्ह सर्व्हरवर सर्व नोंदी आपोआप सेव्ह होतात.
+      </div>
+
+      <div class="bg-emerald-500/10 border border-emerald-300/60 text-emerald-950 text-[11px] sm:text-xs rounded-2xl p-3 flex items-start gap-2.5">
+        <i data-lucide="shield-check" class="w-4 h-4 text-emerald-600 shrink-0 mt-0.5"></i>
+        <div class="leading-relaxed">
+          <strong>१००% सुरक्षित आणि खाजगी:</strong> तुमची फाईल थेट फोनवरच कन्व्हर्ट होते. 256-bit सुरक्षित सिंक व सिंगल-डिव्हाइस लॉकमुळे तुमचे दस्तऐवज फक्त तुमच्याच खात्यात सुरक्षित राहतात.
+        </div>
+      </div>
+
+      <form id="auth-form" onsubmit="return false;" class="space-y-3.5">
+        <div>
+          <label for="auth-name" class="block text-xs font-semibold text-slate-700 mb-1 ml-1">तुमचे पूर्ण नाव</label>
+          <input id="auth-name" type="text" required placeholder="उदा. राहुल पाटील" class="liquid-input w-full rounded-2xl px-4 py-2.5 text-sm text-slate-900" />
+        </div>
+        <div>
+          <label for="auth-mobile" class="block text-xs font-semibold text-slate-700 mb-1 ml-1">मोबाईल नंबर</label>
+          <input id="auth-mobile" type="tel" required pattern="[0-9]{10}" placeholder="१० अंकी मोबाईल नंबर" class="liquid-input w-full rounded-2xl px-4 py-2.5 text-sm text-slate-900" />
+        </div>
+        <div>
+          <label for="auth-pin" class="block text-xs font-semibold text-slate-700 mb-1 ml-1">४ ते ६ अंकी PIN (नवीन किंवा जुना)</label>
+          <input id="auth-pin" type="password" inputmode="numeric" required minlength="4" maxlength="6" placeholder="••••" class="liquid-input w-full rounded-2xl px-4 py-2.5 text-sm text-slate-900 tracking-widest" />
+        </div>
+        <button id="btn-auth-submit" type="button" class="liquid-btn-primary w-full py-3.5 rounded-2xl text-white text-sm font-semibold mt-1">
+          लॉगिन / खाते सुरू करा
+        </button>
+      </form>
+
+      <div class="pt-2 border-t border-slate-200/70 space-y-2">
+        <div class="flex items-center justify-between text-xs">
+          <button id="btn-open-guide-auth" type="button" class="font-semibold text-indigo-600 hover:text-indigo-800 inline-flex items-center gap-1">
+            <i data-lucide="help-circle" class="w-3.5 h-3.5"></i>
+            अ‍ॅप कसे वापरावे?
+          </button>
+          <span class="font-semibold text-slate-500"><span class="text-indigo-600">VISION ADX</span> • v3.2</span>
+        </div>
+        <div class="flex items-center justify-end gap-3 text-[11px] text-slate-500">
+          <button type="button" class="btn-open-privacy hover:text-indigo-600 underline decoration-slate-300">Privacy Policy</button>
+          <span>•</span>
+          <button type="button" class="btn-open-terms hover:text-indigo-600 underline decoration-slate-300">Terms</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <div id="app-shell" class="hidden pb-10">
+    <header class="sticky top-0 z-30 px-3 sm:px-6 pt-3">
+      <div class="max-w-4xl mx-auto liquid-glass rounded-[24px] px-4 py-2.5 flex flex-wrap items-center justify-between gap-2.5">
+        <div class="flex items-center gap-2.5">
+          <div class="w-9 h-9 rounded-xl liquid-btn-primary text-white flex items-center justify-center shrink-0">
+            <i data-lucide="file-text" class="w-4 h-4"></i>
+          </div>
+          <div>
+            <div class="text-sm sm:text-base font-bold text-slate-900 leading-tight">Unicode ↔ SHREE-DEV7</div>
+            <div class="text-[11px] text-slate-600 flex items-center gap-1.5 font-medium">
+              <span class="inline-block w-2 h-2 rounded-full bg-emerald-500 shadow-sm"></span>
+              <span id="header-user-name">Online</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-2">
+          <nav class="flex items-center liquid-pill p-1 rounded-2xl">
+            <button id="tab-btn-docx" type="button" class="px-3 py-1.5 text-xs font-semibold rounded-xl bg-white text-indigo-700 shadow-sm transition">Converter</button>
+            <button id="tab-btn-files" type="button" class="px-3 py-1.5 text-xs font-semibold rounded-xl text-slate-600 hover:text-slate-900 transition">My Files</button>
+            <button id="tab-btn-text" type="button" class="px-3 py-1.5 text-xs font-semibold rounded-xl text-slate-600 hover:text-slate-900 transition">Text</button>
+          </nav>
+          <button id="btn-open-report-app" type="button" title="चुकीचा शब्द कळवा (Report Wrong Word)" class="p-2 rounded-2xl liquid-pill text-amber-600 hover:bg-white/80 transition">
+            <i data-lucide="flag" class="w-4 h-4"></i>
+          </button>
+          <button id="btn-open-guide-app" type="button" title="Guide" class="p-2 rounded-2xl liquid-pill text-indigo-600 hover:bg-white/80 transition">
+            <i data-lucide="help-circle" class="w-4 h-4"></i>
+          </button>
+          <button id="btn-logout" type="button" title="Logout" class="p-2 rounded-2xl liquid-pill text-slate-600 hover:text-rose-600 transition">
+            <i data-lucide="log-out" class="w-4 h-4"></i>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <main class="max-w-4xl mx-auto px-3 sm:px-6 pt-4 space-y-4">
+      <section class="liquid-glass rounded-[24px] p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div class="flex items-center gap-2 flex-wrap">
+          <button id="dir-u2s" type="button" class="px-3.5 py-2 rounded-2xl text-xs sm:text-sm font-semibold transition flex items-center gap-1.5 bg-indigo-600 text-white shadow-sm">
+            <span>Unicode</span><i data-lucide="arrow-right" class="w-3.5 h-3.5"></i><span>SHREE-DEV7-0708</span>
+          </button>
+          <button id="dir-s2u" type="button" class="px-3.5 py-2 rounded-2xl text-xs sm:text-sm font-semibold transition flex items-center gap-1.5 bg-white/70 text-slate-700 border border-white/80">
+            <span>SHREE-DEV7-0708</span><i data-lucide="arrow-right" class="w-3.5 h-3.5"></i><span>Unicode</span>
+          </button>
+          <button id="btn-swap-dir" type="button" title="दिशा बदला" class="p-2.5 rounded-2xl liquid-pill text-slate-700 hover:bg-white/80 transition">
+            <i data-lucide="arrow-left-right" class="w-4 h-4"></i>
+          </button>
+        </div>
+        <div class="flex items-center gap-2.5 flex-wrap">
+          <label class="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700 cursor-pointer select-none liquid-pill px-2.5 py-1.5 rounded-xl">
+            <input id="dtp-cleaner-toggle" type="checkbox" checked class="w-3.5 h-3.5 rounded accent-indigo-600" />
+            <span>DTP Cleaner</span>
+          </label>
+          <label class="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700 cursor-pointer select-none liquid-pill px-2.5 py-1.5 rounded-xl">
+            <input id="digits-toggle" type="checkbox" class="w-3.5 h-3.5 rounded accent-indigo-600" />
+            <span>अंक बदला</span>
+          </label>
+          <label id="force-shree-wrap" class="hidden inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700 cursor-pointer select-none liquid-pill px-2.5 py-1.5 rounded-xl">
+            <input id="force-shree-toggle" type="checkbox" class="w-3.5 h-3.5 rounded accent-indigo-600" />
+            <span>Force Shree</span>
+          </label>
+          <div class="flex items-center gap-2">
+            <label for="target-font-select" class="text-xs font-semibold text-slate-600">Font:</label>
+            <select id="target-font-select" class="liquid-input text-xs font-semibold rounded-xl px-3 py-2 text-slate-800"></select>
+          </div>
+        </div>
+      </section>
+
+      <div id="download-status-card" class="hidden liquid-glass rounded-2xl p-4 space-y-2.5 border border-emerald-200/80">
+        <div class="flex items-center justify-between text-xs sm:text-sm text-emerald-900 font-semibold">
+          <span class="flex items-center gap-2">
+            <i data-lucide="download" class="w-4 h-4 text-emerald-600"></i>
+            <span id="download-status-text">फाईल डाउनलोड होत आहे...</span>
+          </span>
+          <span id="download-progress-pct" class="text-emerald-700 font-bold">0%</span>
+        </div>
+        <div class="w-full h-2.5 bg-white/70 rounded-full overflow-hidden border border-white/80">
+          <div id="download-progress-bar" class="h-full bg-gradient-to-r from-emerald-500 to-teal-500 rounded-full transition-all duration-200" style="width: 0%"></div>
+        </div>
+      </div>
+
+      <section id="panel-docx" class="space-y-4">
+        <div id="drop-zone" class="liquid-glass rounded-[28px] border-2 border-dashed border-indigo-300/80 p-7 sm:p-11 text-center transition cursor-pointer hover:bg-white/70">
+          <input id="file-input" type="file" accept=".docx" multiple class="hidden" />
+          <div class="mx-auto w-14 h-14 rounded-2xl bg-indigo-500/12 text-indigo-600 border border-indigo-200/70 flex items-center justify-center mb-3.5 shadow-inner">
+            <i data-lucide="upload-cloud" class="w-7 h-7"></i>
+          </div>
+          <h2 class="text-base sm:text-lg font-bold text-slate-900">तुमची <span class="text-indigo-600">.docx</span> फाईल निवडा किंवा ड्रॅग करा</h2>
+          <p class="text-xs sm:text-sm text-slate-600 mt-1.5 max-w-md mx-auto">
+            Bold, Italic, रंग, टेबल्स आणि संपूर्ण फॉरमॅटिंग जसेच्या तसे राहून झटपट कन्व्हर्ट होईल.
+          </p>
+          <div class="mt-5">
+            <button id="btn-browse" type="button" class="liquid-btn-primary px-6 py-3 rounded-2xl text-white text-sm font-semibold inline-flex items-center gap-2">
+              <i data-lucide="folder-open" class="w-4 h-4"></i>
+              DOCX फाईल निवडा
+            </button>
+          </div>
+        </div>
+
+        <div id="sync-status-card" class="hidden liquid-glass rounded-2xl p-4 space-y-2.5 border border-indigo-200/80">
+          <div class="flex items-center justify-between text-xs sm:text-sm text-indigo-900 font-semibold">
+            <span class="flex items-center gap-2">
+              <i data-lucide="loader-2" class="w-4 h-4 animate-spin text-indigo-600"></i>
+              <span id="sync-status-text">फाईल कन्व्हर्ट होत आहे...</span>
+            </span>
+            <span id="sync-progress-pct" class="text-indigo-700 font-bold">0%</span>
+          </div>
+          <div class="w-full h-2.5 bg-white/70 rounded-full overflow-hidden border border-white/80">
+            <div id="sync-progress-bar" class="h-full liquid-btn-primary rounded-full transition-all duration-300" style="width: 0%"></div>
+          </div>
+        </div>
+
+        <div id="results-list" class="space-y-3"></div>
+      </section>
+
+      <section id="panel-files" class="hidden space-y-3.5">
+        <div class="flex items-center justify-between px-1">
+          <h2 class="text-sm sm:text-base font-bold text-slate-900">माझ्या अपलोड केलेल्या फाईल्स</h2>
+          <button id="btn-refresh-files" type="button" class="liquid-pill px-3.5 py-2 rounded-2xl text-xs font-semibold text-slate-700 hover:bg-white/80 inline-flex items-center gap-1.5 transition">
+            <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i> Refresh
+          </button>
+        </div>
+        <div id="my-files-list" class="space-y-3"></div>
+      </section>
+
+      <section id="panel-text" class="hidden space-y-4">
+        <div class="liquid-glass rounded-[26px] p-4 sm:p-5 grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div class="space-y-1.5">
+            <div class="flex items-center justify-between px-1">
+              <label id="text-input-label" for="text-input" class="text-xs font-semibold text-slate-700">Input (Unicode)</label>
+              <button id="btn-toggle-shree-kbd" type="button" class="text-xs font-semibold text-indigo-600 hover:text-indigo-800 inline-flex items-center gap-1">
+                <i data-lucide="keyboard" class="w-3.5 h-3.5"></i> SHREE कीबोर्ड
+              </button>
+            </div>
+            <textarea id="text-input" rows="6" placeholder="येथे मराठी मजकूर टाका..." class="liquid-input w-full rounded-2xl p-3.5 text-sm font-devanagari text-slate-900"></textarea>
+          </div>
+          <div class="space-y-1.5">
+            <div class="flex items-center justify-between px-1">
+              <label id="text-output-label" for="text-output" class="text-xs font-semibold text-slate-700">Output (SHREE-DEV7-0708)</label>
+              <button id="btn-copy-text" type="button" class="text-xs font-semibold text-indigo-600 hover:text-indigo-800">Copy</button>
+            </div>
+            <textarea id="text-output" rows="6" readonly class="liquid-input w-full rounded-2xl p-3.5 text-sm font-devanagari text-slate-800"></textarea>
+          </div>
+        </div>
+
+        <div id="shree-keyboard-card" class="liquid-glass rounded-[26px] p-4 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-2">
+              <i data-lucide="keyboard" class="w-4 h-4 text-indigo-600"></i>
+              <span class="text-xs sm:text-sm font-bold text-slate-900">ऑन-स्क्रीन SHREE-DEV7-0708 कीबोर्ड (Word Repair)</span>
+            </div>
+            <div class="flex items-center gap-1.5">
+              <button id="kbd-tab-matra" type="button" class="kbd-tab px-2.5 py-1 rounded-xl text-[11px] font-semibold bg-indigo-600 text-white">मात्रा व स्वर</button>
+              <button id="kbd-tab-vyanjan" type="button" class="kbd-tab px-2.5 py-1 rounded-xl text-[11px] font-semibold liquid-pill text-slate-700">व्यंजने</button>
+              <button id="kbd-tab-jod" type="button" class="kbd-tab px-2.5 py-1 rounded-xl text-[11px] font-semibold liquid-pill text-slate-700">जोडाक्षरे</button>
+            </div>
+          </div>
+          <p class="text-[11px] text-slate-500">मराठी अक्षरावर टॅप करा — सध्याच्या दिशेनुसार (SHREE-DEV7 किंवा Unicode) अचूक कोड इनपुट बॉक्समध्ये जोडला जाईल.</p>
+          <div id="shree-kbd-keys" class="grid grid-cols-6 sm:grid-cols-10 gap-1.5"></div>
+          <div class="flex items-center justify-end gap-2 pt-1">
+            <button id="kbd-space" type="button" class="px-4 py-2 rounded-xl liquid-pill text-xs font-semibold text-slate-700">Space</button>
+            <button id="kbd-backspace" type="button" class="px-3.5 py-2 rounded-xl bg-amber-50 text-amber-800 border border-amber-200 text-xs font-semibold">⌫ Backspace</button>
+            <button id="kbd-clear" type="button" class="px-3.5 py-2 rounded-xl bg-rose-50 text-rose-700 border border-rose-200 text-xs font-semibold">Clear</button>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="max-w-4xl mx-auto px-4 pt-6 pb-3 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
+      <div class="font-semibold">
+        <span class="text-indigo-600">VISION ADX</span> <span class="text-slate-400">•</span> <span>v3.1</span>
+      </div>
+      <div class="flex items-center gap-3 text-[11px]">
+        <button type="button" class="btn-open-privacy hover:text-indigo-600 underline decoration-slate-300">Privacy Policy</button>
+        <span>•</span>
+        <button type="button" class="btn-open-terms hover:text-indigo-600 underline decoration-slate-300">Terms</button>
+      </div>
+    </footer>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 0. CLOUD & AUTO-UPDATE CONFIG
+    // =========================================================================
+    const APP_VERSION = "3.2.0";
+    const API_URL = "https://visionadx.rohanborsa6600.workers.dev";
+    const IS_DEMO_MODE = API_URL.includes("PASTE_YOUR");
+
+    // =========================================================================
+    // 1. SHREE-DEV7-0708 <-> UNICODE BIDIRECTIONAL ENGINE (COMPLETE & FIXED)
+    // =========================================================================
+    const ShreeDev7 = (() => {
+      let remotePatches = [];
+      try { remotePatches = JSON.parse(localStorage.getItem("adx_remote_patch_v3") || "[]"); } catch {}
+
+      function setRemotePatches(list) {
+        if (Array.isArray(list)) {
+          remotePatches = list;
+          try { localStorage.setItem("adx_remote_patch_v3", JSON.stringify(list)); } catch {}
+        }
+      }
+
+      const V3_S2U_RULES = [
+        ["A°m", "ऑ"], ["Am°", "ऑ"], ["Am±", "ऑं"], ["Am¡", "औ"], ["Am¢", "औं"],
+        ["Amo", "ओ"], ["Am|", "ओं"], ["Am}", "ओ\uE003"], ["Am]", "ों\uE003"], ["Am£", "औ\uE003"],
+        ["Am", "आ"], ["A±", "अँ"], ["A°", "ॲ"], ["A", "अ"],
+        ["B©", "ई"], ["Bª", "ईं"], ["B", "इ"],
+        ["D$", "ऊ"], ["C", "उ"],
+        ["E¡", "ऐ"], ["E¢", "ऐं"], ["Eo", "ऐ"], ["E|", "ऐं"], ["E°", "ॲ"], ["E", "ए"],
+        ["G$", "ऋ"], ["G", "ऋ"], ["F$", "ऋ"], ["F", "ऋ"], ["D", "ऊ"],
+        ["H$ê$", "करू"], ["H$é", "करु"],
+        ["H$", "क"], ["\\$", "फ"], ["’$", "फ"], ["º$", "क्त"], ["¸$", "क्क"], ["¹$", "क्व"],
+        ["S>", "ड"], ["Q>", "ट"], ["R>", "ठ"], ["T>", "ढ"], ["N>", "छ"], ["L>", "ङ"], ["L", "ङ"],
+        ["ï>", "ष्ट"], ["ð>", "ष्ठ"], ["Å>", "ट्ट"], ["Ç>", "ठ्ठ"], ["È>", "ड्ड"],
+        ["Îm", "त्त"], ["‚m", "ज्ज"], ["Þm", "न्न"], ["Àm", "च"], ["Ëm", "त"],
+        ["Ým", "न"], ["ë", "ल्"], ["ì", "व्"], ["ñ", "स्"], ["å", "म्"],
+        ["³", "क्"], ["Š", "क्"], ["»", "ख्"], ["½", "ग्"], ["¾", "ग्न"], ["¿", "घ्"],
+        ["À", "च्"], ["ƒ", "च्च"], ["Á", "ज्"], ["Â", "झ्"], ["‚", "ज्ज्"],
+        ["Ê", "ण्"], ["Ë", "त्"], ["Î", "त्त्"], ["Ï", "थ्"], ["Ì", "त्र"], ["Í", "त्र्य"],
+        ["Ð", "द्र"], ["Ñ", "दृ"], ["Ô", "द्द"], ["Õ", "द्ध"], ["Ø", "द्भ"], ["Ù", "द्म"], ["Ú", "द्य"], ["Û", "द्व"],
+        ["Ü", "ध्"], ["Ý", "न्"], ["Þ", "न्न"],
+        ["à", "प्र"], ["á", "प्त"], ["ß", "प्"], ["â", "फ्"], ["ã", "ब्"], ["ä", "भ्"],
+        ["æ", "य्य"], ["è", "ऱ्"], ["é", "रु"], ["ê$", "रू"], ["ê", "रू"], ["„", "ल्ल"],
+        ["í", "श्"], ["î", "ष्"], ["ï", "ष्ट"], ["ð", "ष्ठ"], ["ò", "स्र"],
+        ["ó", "स्त्र"], ["ø", "ह्य"], ["÷", "ह्म"], ["ö", "हृ"], ["ù", "ळ्"], ["ú", "क्ष्"],
+        ["û", "श्ल"], ["ü", "श्च"], ["ý", "श्न"], ["œ", "श्व"], ["¼", "ख्र"], ["«", "्र"], ["´", "्र"],
+        ["ç", "्य"], ["‰", "्व"],
+        ["I", "ख"], ["J", "ग"], ["K", "घ"], ["M", "च"], ["O", "ज"], ["P", "झ"],
+        ["U", "ण"], ["V", "त"], ["W", "थ"], ["X", "द"], ["Y", "ध"], ["Z", "न"],
+        ["n", "प"], ["~", "ब"], ["^", "भ"], ["_", "म"], ["‘", "म"],
+        ["¶", "य"], ["`", "य"], ["a", "र"], ["b", "ल"], ["c", "ल"], ["d", "व"],
+        ["e", "श"], ["f", "ष"], ["g", "स"], ["h", "ह"], ["i", "ळ"],
+        ["j", "क्ष"], ["k", "ज्ञ"], ["l", "श्र"],
+        ["m°", "ॉ"], ["m±", "ॉं"], ["m¡", "ौ"], ["m¢", "ौं"], ["mo", "ो"], ["m|", "ों"],
+        ["m}", "ो\uE003"], ["m]", "ों\uE003"], ["m¤", "ौं\uE003"], ["m£", "ौ\uE003"],
+        ["¤", "ैं\uE003"], ["£", "ै\uE003"],
+        ["m", "ा"], ["r", "ी"], ["s", "ी"], ["t", "ीं"], ["u", "ी\uE003"], ["v", "ीं\uE003"],
+        ["w", "ु"], ["þ", "ु"], ["y", "ू"], ["ÿ", "ू"], ["¥", "ृ"],
+        ["o", "े"], ["|", "ें"], ["}", "े\uE003"], ["]", "ें\uE003"],
+        ["¡", "ै"], ["¢", "ैं"],
+        ["°", "ॅ"], ["±", "ँ"], ["§", "ं"], ["¨", "ं"], ["²", "्"],
+        ["$$…", "ः"], ["…", "ः"], ["@", "ऽ"],
+        ["&&", "॥"], ["&", "।"],
+        ["‹", ""],
+        ["H", "क"], ["\\", "फ"], ["’", "फ"], ["º", "क्त"], ["S", "ड"], ["Q", "ट"], ["R", "ठ"], ["T", "ढ"], ["N", "छ"], ["$", ""]
+      ];
+
+      // --- Unicode -> SHREE-DEV7-0708 Tables (Fixed & Complete) ---
+      const U2S_VOWELS = {
+        "अ": "A", "आ": "Am", "इ": "B", "ई": "B©", "उ": "C", "ऊ": "D$",
+        "ऋ": "G$", "ए": "E", "ऐ": "Eo", "ओ": "Amo", "औ": "Am¡",
+        "ऑ": "Am°", "ॲ": "A°", "ऍ": "E°"
+      };
+
+      const U2S_MATRAS = {
+        "ा": "m", "ि": "{", "ी": "r", "ु": "w", "ू": "y", "ृ": "¥",
+        "े": "o", "ै": "¡", "ो": "mo", "ौ": "m¡", "ॉ": "m°", "ॅ": "°"
+      };
+
+      const U2S_SIGNS = {
+        "ं": "§", "ः": "…", "ँ": "±", "्": "²",
+        "।": "&", "॥": "&&", "ऽ": "@", "ॐ": "Am|"
+      };
+
+      const U2S_FULL_CONSONANTS = {
+        "क": "H$", "ख": "I", "ग": "J", "घ": "K", "ङ": "L>",
+        "च": "M", "छ": "N>", "ज": "O", "झ": "P", "ञ": "Ä",
+        "ट": "Q>", "ठ": "R>", "ड": "S>", "ढ": "T>", "ण": "U",
+        "त": "V", "थ": "W", "द": "X", "ध": "Y", "न": "Z",
+        "प": "n", "फ": "\\$", "ब": "~", "भ": "^", "म": "_",
+        "य": "¶", "र": "a", "ऱ": "è", "ल": "b", "व": "d",
+        "श": "e", "ष": "f", "स": "g", "ह": "h", "ळ": "i"
+      };
+
+      const U2S_HALF_CONSONANTS = {
+        "क": "³", "ख": "»", "ग": "½", "घ": "¿", "ङ": "L>²",
+        "च": "À", "छ": "N>²", "ज": "Á", "झ": "Â", "ञ": "Ä²",
+        "ट": "Q>²", "ठ": "R>²", "ड": "S>²", "ढ": "T>²", "ण": "Ê",
+        "त": "Ë", "थ": "Ï", "द": "X²", "ध": "Ü", "न": "Ý",
+        "प": "ß", "फ": "â", "ब": "ã", "भ": "ä", "म": "å",
+        "य": "æ", "र": "è", "ऱ": "è", "ल": "ë", "व": "ì",
+        "श": "í", "ष": "î", "स": "ñ", "ह": "h²", "ळ": "ù"
+      };
+
+      const U2S_SPECIAL_CONJUNCTS = {
+        "क्\u200Dष": "j", "क्ष": "j",
+        "ज्\u200Dञ": "k", "ज्ञ": "k",
+        "त्\u200Dर": "Ì", "त्र": "Ì",
+        "श्\u200Dर": "l", "श्र": "l",
+        "क्\u200Dत": "º$", "क्त": "º$",
+        "क्\u200Dक": "¸$", "क्क": "¸$",
+        "क्\u200Dव": "¹$", "क्व": "¹$",
+        "ग्\u200Dन": "¾", "ग्न": "¾",
+        "च्\u200Dच": "ƒ", "च्च": "ƒ",
+        "ज्\u200Dज": "‚m", "ज्ज": "‚m",
+        "त्\u200Dत": "Îm", "त्त": "Îm",
+        "द्\u200Dर": "Ð", "द्र": "Ð",
+        "द्\u200Dद": "Ô", "द्द": "Ô",
+        "द्\u200Dध": "Õ", "द्ध": "Õ",
+        "द्\u200Dभ": "Ø", "द्भ": "Ø",
+        "द्\u200Dम": "Ù", "द्म": "Ù",
+        "द्\u200Dय": "Ú", "द्य": "Ú",
+        "द्\u200Dव": "Û", "द्व": "Û",
+        "न्\u200Dन": "Þm", "न्न": "Þm",
+        "प्\u200Dर": "à", "प्र": "à",
+        "प्\u200Dत": "á", "प्त": "á",
+        "ल्\u200Dल": "„", "ल्ल": "„",
+        "ष्\u200Dट": "ï>", "ष्ट": "ï>",
+        "ष्\u200Dठ": "ð>", "ष्ठ": "ð>",
+        "ट्\u200Dट": "Å>", "ट्ट": "Å>",
+        "ठ्\u200Dठ": "Ç>", "ठ्ठ": "Ç>",
+        "ड्\u200Dड": "È>", "ड्ड": "È>",
+        "स्\u200Dर": "ò", "स्र": "ò",
+        "श्\u200Dल": "û", "श्ल": "û",
+        "श्\u200Dच": "ü", "श्च": "ü",
+        "श्\u200Dन": "ý", "श्न": "ý",
+        "श्\u200Dव": "œ", "श्व": "œ",
+        "ख्\u200Dर": "¼", "ख्र": "¼",
+        "ह्\u200Dय": "ø", "ह्य": "ø",
+        "ह्\u200Dम": "÷", "ह्म": "÷"
+      };
+
+      const U2S_HALF_CONJUNCTS = {
+        "क्ष": "ú", "त्र": "Ì²", "त्त": "Î", "ज्ज": "‚", "न्न": "Þ",
+        "ष्ट": "ï²", "ष्ठ": "ð²", "स्त्र": "ó", "त्र्य": "Í"
+      };
+
+      const C_DEV = "[क-हक़-य़ळ]";
+      const U2S_SYLLABLE_RE = new RegExp(
+        `(\u0930\u094D)?((?:${C_DEV}\u093C?\u094D)*${C_DEV}\u093C?)([ािीुूृेैोौॉॅ])?([ंःँ])?`,
+        "g"
+      );
+
+      function encodeClusterParts(parts) {
+        const clean = parts.map((p) => p.replace(/\u093C/g, ""));
+        const joined = clean.join("\u094D");
+        if (U2S_SPECIAL_CONJUNCTS[joined]) return U2S_SPECIAL_CONJUNCTS[joined];
+
+        if (clean.length === 1) {
+          return U2S_FULL_CONSONANTS[clean[0]] ?? clean[0];
+        }
+
+        // Handle 3-part special conjuncts (e.g., स्त्र, त्र्य)
+        if (clean.length === 3 && clean[0] === "स" && clean[1] === "त" && clean[2] === "र") return "ó";
+        if (clean.length === 3 && clean[0] === "ष" && clean[1] === "ट" && clean[2] === "र") return "ï>´";
+        if (clean.length === 3 && clean[0] === "त" && clean[1] === "र" && clean[2] === "य") return "Í";
+
+        let out = "";
+        let i = 0;
+        while (i < clean.length) {
+          const isLast = i === clean.length - 1;
+          if (!isLast && i + 1 < clean.length) {
+            const pair = clean[i] + "\u094D" + clean[i + 1];
+            // If pair ends at the last consonant, use full conjunct
+            if (i + 1 === clean.length - 1 && U2S_SPECIAL_CONJUNCTS[pair]) {
+              out += U2S_SPECIAL_CONJUNCTS[pair];
+              break;
+            }
+            // If pair is followed by more consonants, use half conjunct if available
+            if (i + 1 < clean.length - 1 && U2S_HALF_CONJUNCTS[pair]) {
+              out += U2S_HALF_CONJUNCTS[pair];
+              i += 2;
+              continue;
+            }
+          }
+
+          const ch = clean[i];
+          if (isLast) {
+            out += U2S_FULL_CONSONANTS[ch] ?? ch;
+          } else if (i === clean.length - 2 && clean[i + 1] === "र") {
+            // C + र (rakar): e.g. क्र, ग्र, भ्र
+            const base = U2S_FULL_CONSONANTS[ch] ?? ch;
+            if (base.endsWith("$")) {
+              out += base.slice(0, -1) + "«$";
+            } else if (base.endsWith(">")) {
+              out += base + "´";
+            } else {
+              out += base + "«";
+            }
+            break;
+          } else {
+            out += U2S_HALF_CONSONANTS[ch] ?? ((U2S_FULL_CONSONANTS[ch] ?? ch) + "²");
+          }
+          i++;
+        }
+        return out;
+      }
+
+      function normalizeSplitGlyphs(text) {
+        let s = text;
+        s = s.replace(/([H\\’º¸¹GF])([wyþÿ¥o|\}\]¡¢§¨°±«´‰²©ª]+)([$])/g, "$1$3$2");
+        s = s.replace(/([SQRTNLïðÅÇÈ])([wyþÿ¥o|\}\]¡¢§¨°±«´‰²©ª]+)(>)/g, "$1$3$2");
+        s = s.replace(/X²>/g, "द्");
+        s = s.replace(/(ê)([§¨©ª]+)([$])/g, "$1$3$2");
+        s = s.replace(/([QTSR])(?=[o|\}\]¡¢wþyÿ¥§¨©ª])/g, "$1>");
+        s = s.replace(/N(?=[¥o|\}\]¡¢wþyÿ¥§¨©ªÞ])/g, "N>");
+        return s;
+      }
+
+      function dtpAutoClean(s) {
+        return s
+          .replace(/\u00A0/g, " ")
+          .replace(/[ \t]{2,}/g, " ")
+          .replace(/ +([,.;:?!।॥ः])/g, "$1")
+          .replace(/\(\s+/g, "(")
+          .replace(/\s+\)/g, ")");
+      }
+
+      function shreeToUnicode(input, convertDigits = false) {
+        if (!input) return "";
+        let s = normalizeSplitGlyphs(input);
+        s = s.replace(/B©/g, "ई").replace(/Bª/g, "ईं");
+        s = s.replace(/[\{\[p]/g, "\uE001");
+        s = s.replace(/q/g, "\uE002");
+        s = s.replace(/©/g, "\uE003").replace(/ª/g, "ं\uE003");
+
+        for (let i = 0; i < V3_S2U_RULES.length; i++) {
+          const [src, dst] = V3_S2U_RULES[i];
+          if (s.includes(src)) s = s.split(src).join(dst);
+        }
+
+        s = s.replace(/्ा/g, "").replace(/््/g, "्");
+        const C = "[क-हक़-य़ळ]";
+        const reShortI = new RegExp(`([\uE001\uE002])((?:${C}्)*${C})`, "g");
+        s = s.replace(reShortI, (_, marker, cluster) => cluster + (marker === "\uE002" ? "िं" : "ि"));
+        s = s.replace(/\uE001/g, "ि").replace(/\uE002/g, "िं");
+
+        const reReph = new RegExp(`((?:${C}्)*${C}[़ािीुूृेैोौॉॅँं]*)\uE003`, "g");
+        s = s.replace(reReph, "र्$1");
+        s = s.replace(/([अ-औऋ][ँं]*)\uE003/g, "र्$1");
+        s = s.replace(/\uE003/g, "र्");
+        s = s.replace(/>/g, "");
+
+        s = s
+          .replace(/ाे/g, "ो").replace(/ाै/g, "ौ")
+          .replace(/ोे+/g, "ो").replace(/ौै+/g, "ौ")
+          .replace(/ेे+/g, "े").replace(/ुु+/g, "ु")
+          .replace(/ूू+/g, "ू").replace(/ाा+/g, "ा").replace(/िि+/g, "ि");
+
+        const dtpEl = typeof document !== "undefined" ? document.getElementById("dtp-cleaner-toggle") : null;
+        if (!dtpEl || dtpEl.checked) s = dtpAutoClean(s);
+
+        if (remotePatches.length) {
+          for (let i = 0; i < remotePatches.length; i++) {
+            const p = remotePatches[i];
+            if (p && p.wrong && s.includes(p.wrong)) s = s.split(p.wrong).join(p.right || "");
+          }
+        }
+        if (convertDigits) {
+          s = s.replace(/[0-9]/g, (d) => "०१२३४५६७८९"[Number(d)]);
+        }
+        return s;
+      }
+
+      function unicodeToShree(input, convertDigits = false) {
+        if (!input) return "";
+        let s = input.normalize("NFC").replace(/\u0930\u094D\u200D/g, "\u0931\u094D");
+
+        s = s.replace(U2S_SYLLABLE_RE, (full, repha, cluster, matra, sign) => {
+          let body = "";
+          if (cluster === "र" && matra === "ु") {
+            body = "é";
+            matra = "";
+          } else if (cluster === "र" && matra === "ू") {
+            body = "ê";
+            matra = "";
+          } else if (cluster === "द" && matra === "ृ") {
+            body = "Ñ";
+            matra = "";
+          } else if (cluster === "ह" && matra === "ृ") {
+            body = "ö";
+            matra = "";
+          } else {
+            const parts = cluster.split("\u094D");
+            body = encodeClusterParts(parts);
+          }
+
+          let outMatra = matra ? (U2S_MATRAS[matra] ?? matra) : "";
+          let outSign = sign ? (U2S_SIGNS[sign] ?? sign) : "";
+
+          if (matra === "ी" && sign === "ं") {
+            outMatra = "t";
+            outSign = "";
+          } else if (matra === "े" && sign === "ं") {
+            outMatra = "|";
+            outSign = "";
+          } else if (matra === "ो" && sign === "ं") {
+            outMatra = "m|";
+            outSign = "";
+          } else if (matra === "ै" && sign === "ं") {
+            outMatra = "¢";
+            outSign = "";
+          } else if (matra === "ौ" && sign === "ं") {
+            outMatra = "m¢";
+            outSign = "";
+          }
+
+          if (matra === "ि") {
+            return (sign === "ं" ? "q" : "{") + body + (sign && sign !== "ं" ? outSign : "") + (repha ? "©" : "");
+          }
+          if (repha) {
+            if (matra === "ी" && sign === "ं") return body + "v";
+            if (matra === "ी" && !sign) return body + "u";
+            if (matra === "े" && sign === "ं") return body + "]";
+            if (matra === "े" && !sign) return body + "}";
+            if (matra === "ै" && sign === "ं") return body + "¤";
+            if (matra === "ै" && !sign) return body + "£";
+            if (matra === "ो" && sign === "ं") return body + "m]";
+            if (matra === "ो" && !sign) return body + "m}";
+            if (matra === "ौ" && sign === "ं") return body + "m¤";
+            if (matra === "ौ" && !sign) return body + "m£";
+          }
+          return body + outMatra + (repha ? "©" : "") + outSign;
+        });
+
+        s = s.replace(/[अआइईउऊऋएऐओऔऑॲऍ]/g, (v) => U2S_VOWELS[v] ?? v);
+        s = s.replace(/[ंःँ्।॥ऽॐ]/g, (ch) => U2S_SIGNS[ch] ?? ch);
+
+        if (convertDigits) {
+          const dMap = { "०":"0","१":"1","२":"2","३":"3","४":"4","५":"5","६":"6","७":"7","८":"8","९":"9" };
+          s = s.replace(/[०-९]/g, (d) => dMap[d]);
+        }
+
+        return s;
+      }
+
+      return { shreeToUnicode, unicodeToShree, setRemotePatches };
+    })();
+
+    // =========================================================================
+    // 2. DOCX XML ENGINE (JSZip + DOMParser + Run-Level Formatting Preservation)
+    // =========================================================================
+    const W_NS = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+    const XML_NS = "http://www.w3.org/XML/1998/namespace";
+    const SHREE_FONT_RE = /shree[-_\s]?dev|shree7|shreelipi|dv_me_shree/i;
+    const DEVANAGARI_RE = /[\u0900-\u097F]/;
+
+    function isShreeFontName(fontName) {
+      return Boolean(fontName && SHREE_FONT_RE.test(fontName));
+    }
+
+    function getRunFontNames(rEl) {
+      const rPr = rEl.getElementsByTagNameNS(W_NS, "rPr")[0];
+      if (!rPr) return [];
+      const rFonts = rPr.getElementsByTagNameNS(W_NS, "rFonts")[0];
+      if (!rFonts) return [];
+      const attrs = ["ascii", "hAnsi", "cs", "eastAsia"];
+      const names = [];
+      for (const a of attrs) {
+        const val = rFonts.getAttributeNS(W_NS, a) || rFonts.getAttribute("w:" + a);
+        if (val) names.push(val);
+      }
+      return names;
+    }
+
+    function setRunFont(doc, rEl, fontName) {
+      let rPr = null;
+      for (const ch of rEl.childNodes) {
+        if (ch.nodeType === 1 && ch.localName === "rPr" && ch.namespaceURI === W_NS) {
+          rPr = ch;
+          break;
+        }
+      }
+      if (!rPr) {
+        rPr = doc.createElementNS(W_NS, "w:rPr");
+        rEl.insertBefore(rPr, rEl.firstChild);
+      }
+      let rFonts = null;
+      for (const ch of rPr.childNodes) {
+        if (ch.nodeType === 1 && ch.localName === "rFonts" && ch.namespaceURI === W_NS) {
+          rFonts = ch;
+          break;
+        }
+      }
+      if (!rFonts) {
+        rFonts = doc.createElementNS(W_NS, "w:rFonts");
+        rPr.insertBefore(rFonts, rPr.firstChild);
+      }
+      rFonts.setAttributeNS(W_NS, "w:ascii", fontName);
+      rFonts.setAttributeNS(W_NS, "w:hAnsi", fontName);
+      rFonts.setAttributeNS(W_NS, "w:cs", fontName);
+      rFonts.removeAttributeNS(W_NS, "asciiTheme");
+      rFonts.removeAttributeNS(W_NS, "hAnsiTheme");
+      rFonts.removeAttributeNS(W_NS, "cstheme");
+    }
+
+    function isSimpleTextRun(rEl) {
+      for (const ch of rEl.childNodes) {
+        if (ch.nodeType !== 1) continue;
+        if (ch.localName !== "rPr" && ch.localName !== "t") {
+          return false;
+        }
+      }
+      return rEl.getElementsByTagNameNS(W_NS, "t").length === 1;
+    }
+
+    function getSerializedRPr(rEl, serializer) {
+      for (const ch of rEl.childNodes) {
+        if (ch.nodeType === 1 && ch.localName === "rPr" && ch.namespaceURI === W_NS) {
+          return serializer.serializeToString(ch);
+        }
+      }
+      return "";
+    }
+
+    function mergeRunsInContainer(container, serializer) {
+      let mergedCount = 0;
+      const proofErrs = [];
+      for (const ch of container.childNodes) {
+        if (ch.nodeType === 1 && ch.localName === "proofErr" && ch.namespaceURI === W_NS) {
+          proofErrs.push(ch);
+        }
+      }
+      for (const pe of proofErrs) container.removeChild(pe);
+
+      let prevRun = null;
+      let prevRPrSig = null;
+      const children = Array.from(container.childNodes);
+
+      for (const node of children) {
+        if (node.nodeType === 1 && node.localName === "r" && node.namespaceURI === W_NS && isSimpleTextRun(node)) {
+          const sig = getSerializedRPr(node, serializer);
+          if (prevRun && sig === prevRPrSig) {
+            const prevT = prevRun.getElementsByTagNameNS(W_NS, "t")[0];
+            const currT = node.getElementsByTagNameNS(W_NS, "t")[0];
+            prevT.textContent = (prevT.textContent || "") + (currT.textContent || "");
+            if (/^\s|\s$/.test(prevT.textContent)) {
+              prevT.setAttributeNS(XML_NS, "xml:space", "preserve");
+            }
+            container.removeChild(node);
+            mergedCount++;
+            continue;
+          }
+          prevRun = node;
+          prevRPrSig = sig;
+        } else if (node.nodeType === 1) {
+          prevRun = null;
+          prevRPrSig = null;
+        }
+      }
+      return mergedCount;
+    }
+
+    function splitMixedDevanagariSegments(text) {
+      const segments = [];
+      const re = /([\u0900-\u097F]+(?:[\s.,;:!?'"()\-—–/]*[\u0900-\u097F]+)*)|([^\u0900-\u097F]+)/g;
+      let m;
+      while ((m = re.exec(text)) !== null) {
+        if (m[1]) segments.push({ isDev: true, text: m[1] });
+        else if (m[2]) segments.push({ isDev: false, text: m[2] });
+      }
+      return segments;
+    }
+
+    function looksLikeShreeDevText(text) {
+      return /[H$][mra]|[\{\}©§±]|Am[o¡°]?|B©|[QRST]>/i.test(text);
+    }
+
+    async function convertDocxFile(file, options) {
+      const t0 = performance.now();
+      const buffer = await file.arrayBuffer();
+      const zip = await JSZip.loadAsync(buffer);
+
+      const parser = new DOMParser();
+      const serializer = new XMLSerializer();
+
+      const partPattern = options.headersFooters
+        ? /^word\/(document|header\d*|footer\d*|footnotes|endnotes|comments)\.xml$/i
+        : /^word\/document\.xml$/i;
+
+      let partsProcessed = 0;
+      let runsMerged = 0;
+      let runsConverted = 0;
+      const previewSamples = [];
+
+      let docHasDefaultShreeFont = false;
+      const stylesFile = zip.file("word/styles.xml");
+      if (stylesFile) {
+        const stylesXmlStr = await stylesFile.async("string");
+        const stylesDoc = parser.parseFromString(stylesXmlStr, "application/xml");
+        const rFontsList = stylesDoc.getElementsByTagNameNS(W_NS, "rFonts");
+        let stylesModified = false;
+        for (const rf of Array.from(rFontsList)) {
+          for (const attr of ["ascii", "hAnsi", "cs"]) {
+            const val = rf.getAttributeNS(W_NS, attr) || rf.getAttribute("w:" + attr);
+            if (val && isShreeFontName(val)) {
+              docHasDefaultShreeFont = true;
+              if (options.direction === "s2u") {
+                rf.setAttributeNS(W_NS, "w:" + attr, options.targetFont);
+                stylesModified = true;
+              }
+            }
+          }
+        }
+        if (stylesModified) {
+          zip.file("word/styles.xml", serializer.serializeToString(stylesDoc));
+        }
+      }
+
+      const xmlPaths = Object.keys(zip.files).filter((p) => partPattern.test(p));
+
+      for (const path of xmlPaths) {
+        const xmlStr = await zip.file(path).async("string");
+        const doc = parser.parseFromString(xmlStr, "application/xml");
+        partsProcessed++;
+
+        if (options.mergeRuns) {
+          const containers = [
+            ...Array.from(doc.getElementsByTagNameNS(W_NS, "p")),
+            ...Array.from(doc.getElementsByTagNameNS(W_NS, "hyperlink")),
+            ...Array.from(doc.getElementsByTagNameNS(W_NS, "ins"))
+          ];
+          for (const c of containers) {
+            runsMerged += mergeRunsInContainer(c, serializer);
+          }
+        }
+
+        const allRuns = Array.from(doc.getElementsByTagNameNS(W_NS, "r"));
+        for (const rEl of allRuns) {
+          const tNodes = Array.from(rEl.getElementsByTagNameNS(W_NS, "t"));
+          if (tNodes.length === 0) continue;
+
+          const runFontNames = getRunFontNames(rEl);
+          const hasExplicitShreeFont = runFontNames.some(isShreeFontName);
+
+          for (const tNode of tNodes) {
+            const origText = tNode.textContent || "";
+            if (!origText.trim()) continue;
+
+            if (options.direction === "u2s") {
+              if (!DEVANAGARI_RE.test(origText)) continue;
+
+              if (options.preserveLatin && /[^\u0900-\u097F\s0-9.,;:!?'"()\-—–/&\[\]]/.test(origText)) {
+                const segments = splitMixedDevanagariSegments(origText);
+                if (segments.length > 1 && tNodes.length === 1) {
+                  const parent = rEl.parentNode;
+                  for (const seg of segments) {
+                    const clonedRun = rEl.cloneNode(true);
+                    const clonedT = clonedRun.getElementsByTagNameNS(W_NS, "t")[0];
+                    if (seg.isDev) {
+                      const converted = ShreeDev7.unicodeToShree(seg.text, options.convertDigits);
+                      clonedT.textContent = converted;
+                      setRunFont(doc, clonedRun, options.targetFont);
+                      if (previewSamples.length < 5 && path === "word/document.xml") {
+                        previewSamples.push({ before: seg.text.trim(), after: converted.trim() });
+                      }
+                      runsConverted++;
+                    } else {
+                      clonedT.textContent = seg.text;
+                    }
+                    if (/^\s|\s$/.test(clonedT.textContent)) {
+                      clonedT.setAttributeNS(XML_NS, "xml:space", "preserve");
+                    }
+                    parent.insertBefore(clonedRun, rEl);
+                  }
+                  parent.removeChild(rEl);
+                  break;
+                }
+              }
+
+              const converted = ShreeDev7.unicodeToShree(origText, options.convertDigits);
+              tNode.textContent = converted;
+              if (/^\s|\s$/.test(converted)) {
+                tNode.setAttributeNS(XML_NS, "xml:space", "preserve");
+              }
+              setRunFont(doc, rEl, options.targetFont);
+              if (previewSamples.length < 5 && path === "word/document.xml") {
+                previewSamples.push({ before: origText.trim(), after: converted.trim() });
+              }
+              runsConverted++;
+            } else {
+              const hasOtherExplicitFont = runFontNames.length > 0 && !hasExplicitShreeFont;
+              const shouldConvert =
+                hasExplicitShreeFont ||
+                (!hasOtherExplicitFont && docHasDefaultShreeFont) ||
+                (options.forceShree && !DEVANAGARI_RE.test(origText) && looksLikeShreeDevText(origText));
+
+              if (!shouldConvert) continue;
+
+              const converted = ShreeDev7.shreeToUnicode(origText, options.convertDigits);
+              tNode.textContent = converted;
+              if (/^\s|\s$/.test(converted)) {
+                tNode.setAttributeNS(XML_NS, "xml:space", "preserve");
+              }
+              setRunFont(doc, rEl, options.targetFont);
+              if (previewSamples.length < 5 && path === "word/document.xml") {
+                previewSamples.push({ before: origText.trim(), after: converted.trim() });
+              }
+              runsConverted++;
+            }
+          }
+        }
+
+        if (options.direction === "s2u") {
+          const allP = doc.getElementsByTagNameNS(W_NS, "p");
+          for (let pi = 0; pi < allP.length; pi++) {
+            const allT = allP[pi].getElementsByTagNameNS(W_NS, "t");
+            for (let ti = 1; ti < allT.length; ti++) {
+              const prev = allT[ti - 1].textContent || "";
+              const curr = allT[ti].textContent || "";
+              if (prev.endsWith("ा") && curr.startsWith("े")) {
+                allT[ti - 1].textContent = prev.slice(0, -1) + "ो";
+                allT[ti].textContent = curr.slice(1);
+              } else if (prev.endsWith("ा") && curr.startsWith("ै")) {
+                allT[ti - 1].textContent = prev.slice(0, -1) + "ौ";
+                allT[ti].textContent = curr.slice(1);
+              } else if (prev.endsWith("ो") && curr.startsWith("े")) {
+                allT[ti].textContent = curr.slice(1);
+              } else if (prev.endsWith("ौ") && curr.startsWith("ै")) {
+                allT[ti].textContent = curr.slice(1);
+              }
+            }
+          }
+        }
+        zip.file(path, serializer.serializeToString(doc));
+      }
+
+      const outBlob = await zip.generateAsync({
+        type: "blob",
+        compression: "DEFLATE",
+        compressionOptions: { level: 6 }
+      });
+
+      const elapsedMs = Math.round(performance.now() - t0);
+      const baseName = file.name.replace(/\.docx$/i, "");
+      const suffix = options.direction === "u2s" ? "_ShreeDev0708" : "_Unicode";
+
+      return {
+        originalName: file.name,
+        outputName: `${baseName}${suffix}.docx`,
+        blob: outBlob,
+        sizeBytes: outBlob.size,
+        partsProcessed,
+        runsMerged,
+        runsConverted,
+        elapsedMs,
+        previewSamples
+      };
+    }
+
+    // =========================================================================
+    // 3. ONLINE GATE, AUTH, SECURE POST CALLS, RETRY QUEUE & AUTO-UPDATE
+    // =========================================================================
+    const state = {
+      direction: "u2s",
+      activeTab: "docx",
+      user: null,
+      pinHash: "",
+      results: [],
+      demoFiles: [],
+      pendingUploads: []
+    };
+
+    const FONT_OPTIONS = {
+      u2s: ["SHREE-DEV7-0708", "SHREE-DEV7-0708E", "SHREE-DEV7-0714"],
+      s2u: ["Noto Serif Devanagari", "Noto Sans Devanagari", "Mangal"]
+    };
+
+    function showToast(msg, type = "info") {
+      const c = document.getElementById("toast-container");
+      const cls = type === "error" ? "bg-rose-600" : type === "success" ? "bg-emerald-600" : "bg-slate-900";
+      const el = document.createElement("div");
+      el.className = `${cls} text-white px-4 py-2.5 rounded-xl shadow-lg text-xs sm:text-sm font-medium`;
+      el.textContent = msg;
+      c.appendChild(el);
+      setTimeout(() => el.remove(), 3200);
+    }
+
+    function escapeHtml(s) {
+      return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+    }
+
+    function sha256Fallback(bytes) {
+      const K = [
+        0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,
+        0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,
+        0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,
+        0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,
+        0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,
+        0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,
+        0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,
+        0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2
+      ];
+      const H = [0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19];
+      const rotr = (n, x) => (x >>> n) | (x << (32 - n));
+      const len = bytes.length;
+      const bitLenHi = Math.floor((len * 8) / 0x100000000);
+      const bitLenLo = (len * 8) >>> 0;
+      const paddedLen = Math.ceil((len + 9) / 64) * 64;
+      const msg = new Uint8Array(paddedLen);
+      msg.set(bytes);
+      msg[len] = 0x80;
+      const dv = new DataView(msg.buffer);
+      dv.setUint32(paddedLen - 8, bitLenHi, false);
+      dv.setUint32(paddedLen - 4, bitLenLo, false);
+      const w = new Uint32Array(64);
+      for (let i = 0; i < paddedLen; i += 64) {
+        for (let t = 0; t < 16; t++) w[t] = dv.getUint32(i + t * 4, false);
+        for (let t = 16; t < 64; t++) {
+          const s0 = rotr(7, w[t-15]) ^ rotr(18, w[t-15]) ^ (w[t-15] >>> 3);
+          const s1 = rotr(17, w[t-2]) ^ rotr(19, w[t-2]) ^ (w[t-2] >>> 10);
+          w[t] = (w[t-16] + s0 + w[t-7] + s1) >>> 0;
+        }
+        let [a,b,c,d,e,f,g,h] = H;
+        for (let t = 0; t < 64; t++) {
+          const S1 = rotr(6, e) ^ rotr(11, e) ^ rotr(25, e);
+          const ch = (e & f) ^ (~e & g);
+          const temp1 = (h + S1 + ch + K[t] + w[t]) >>> 0;
+          const S0 = rotr(2, a) ^ rotr(13, a) ^ rotr(22, a);
+          const maj = (a & b) ^ (a & c) ^ (b & c);
+          const temp2 = (S0 + maj) >>> 0;
+          h = g; g = f; f = e; e = (d + temp1) >>> 0;
+          d = c; c = b; b = a; a = (temp1 + temp2) >>> 0;
+        }
+        H[0]=(H[0]+a)>>>0; H[1]=(H[1]+b)>>>0; H[2]=(H[2]+c)>>>0; H[3]=(H[3]+d)>>>0;
+        H[4]=(H[4]+e)>>>0; H[5]=(H[5]+f)>>>0; H[6]=(H[6]+g)>>>0; H[7]=(H[7]+h)>>>0;
+      }
+      return Array.from(H).map((v) => v.toString(16).padStart(8, "0")).join("");
+    }
+
+    async function sha256Hex(input) {
+      const bytes = typeof input === "string" ? new TextEncoder().encode(input) : new Uint8Array(input);
+      try {
+        if (window.crypto && window.crypto.subtle && typeof window.crypto.subtle.digest === "function") {
+          const hash = await window.crypto.subtle.digest("SHA-256", bytes);
+          return Array.from(new Uint8Array(hash)).map((b) => b.toString(16).padStart(2, "0")).join("");
+        }
+      } catch {}
+      return sha256Fallback(bytes);
+    }
+
+    function blobToBase64(blob) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onloadend = () => resolve(String(reader.result).split(",")[1]);
+        reader.onerror = reject;
+        reader.readAsDataURL(blob);
+      });
+    }
+
+    function base64ToBlob(b64, mime) {
+      const bin = atob(b64);
+      const arr = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+      return new Blob([arr], { type: mime });
+    }
+
+    function setDownloadProgress(show, pct = 0, text = "फाईल डाउनलोड होत आहे...") {
+      const card = document.getElementById("download-status-card");
+      if (!card) return;
+      if (!show) { card.classList.add("hidden"); return; }
+      card.classList.remove("hidden");
+      document.getElementById("download-status-text").textContent = text;
+      document.getElementById("download-progress-pct").textContent = `${pct}%`;
+      document.getElementById("download-progress-bar").style.width = `${pct}%`;
+    }
+
+    async function triggerDownload(blob, filename) {
+      const t0 = performance.now();
+      const sizeKb = blob ? Math.max(1, Math.round(blob.size / 1024)) : 1;
+      setDownloadProgress(true, 20, `फाईल तयार होत आहे... (${sizeKb} KB)`);
+
+      const cap = window.Capacitor && window.Capacitor.Plugins;
+
+      if (cap && cap.Filesystem && blob) {
+        try {
+          const b64 = await blobToBase64(blob);
+          const tRead = Math.max(0.05, (performance.now() - t0) / 1000);
+          const readKbps = Math.max(1, Math.round(sizeKb / tRead));
+          setDownloadProgress(true, 65, `Documents मध्ये सेव्ह होत आहे • ${readKbps} KB/s`);
+
+          const safeName = filename.replace(/[^a-zA-Z0-9._\-\u0900-\u097F]/g, "_");
+          const res = await cap.Filesystem.writeFile({
+            path: "MarathiConverter/" + safeName,
+            data: b64,
+            directory: "DOCUMENTS",
+            recursive: true
+          });
+
+          const totalSec = Math.max(0.05, (performance.now() - t0) / 1000);
+          const avgKbps = Math.max(1, Math.round(sizeKb / totalSec));
+          setDownloadProgress(true, 100, `Documents/MarathiConverter मध्ये सेव्ह • ${avgKbps} KB/s`);
+          showToast(`सेव्ह झाली: Documents/MarathiConverter/${safeName}`, "success");
+          setTimeout(() => setDownloadProgress(false), 3200);
+          return res;
+        } catch (err) {
+          showToast("Save Error: " + (err && err.message ? err.message : "Permission"), "error");
+          if (cap.Share) {
+            await shareDocxFile(blob, filename);
+            return;
+          }
+        }
+      }
+
+      if (blob) {
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        const totalSec = Math.max(0.05, (performance.now() - t0) / 1000);
+        const avgKbps = Math.max(1, Math.round(sizeKb / totalSec));
+        setDownloadProgress(true, 100, `Downloads मध्ये सेव्ह • ${avgKbps} KB/s`);
+        showToast("फाईल Downloads मध्ये सेव्ह झाली!", "success");
+        setTimeout(() => { URL.revokeObjectURL(url); setDownloadProgress(false); }, 2000);
+      }
+    }
+
+    async function shareDocxFile(blob, filename) {
+      const cap = window.Capacitor && window.Capacitor.Plugins;
+      if (cap && cap.Filesystem && cap.Share && blob) {
+        try {
+          setDownloadProgress(true, 50, "शेअरसाठी तयार होत आहे...");
+          const b64 = await blobToBase64(blob);
+          const safeName = filename.replace(/[^a-zA-Z0-9._\-\u0900-\u097F]/g, "_");
+          const res = await cap.Filesystem.writeFile({
+            path: safeName,
+            data: b64,
+            directory: "CACHE",
+            recursive: true
+          });
+          setDownloadProgress(true, 100, "शेअर विंडो उघडत आहे...");
+          await cap.Share.share({
+            title: safeName,
+            text: "Converted Marathi DOCX (VISION ADX)",
+            url: res.uri,
+            dialogTitle: "फाईल उघडा किंवा शेअर करा"
+          });
+          setTimeout(() => setDownloadProgress(false), 1200);
+          return;
+        } catch (err) {
+          setDownloadProgress(false);
+          showToast("Share Error: " + (err && err.message ? err.message : "Failed"), "error");
+          return;
+        }
+      }
+      try {
+        const file = new File([blob], filename, {
+          type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+        });
+        if (navigator.canShare && navigator.canShare({ files: [file] })) {
+          await navigator.share({ files: [file], title: filename });
+          return;
+        }
+      } catch {}
+      await triggerDownload(blob, filename);
+    }
+
+    let localPreviewBypass = false;
+
+    function compareSemVer(a, b) {
+      const pa = String(a || "0").split(".").map(Number);
+      const pb = String(b || "0").split(".").map(Number);
+      for (let i = 0; i < 3; i++) {
+        const va = pa[i] || 0;
+        const vb = pb[i] || 0;
+        if (va > vb) return 1;
+        if (va < vb) return -1;
+      }
+      return 0;
+    }
+
+    async function checkOnlineGate() {
+      if (IS_DEMO_MODE || localPreviewBypass) {
+        document.getElementById("demo-banner").classList.remove("hidden");
+        document.getElementById("offline-gate").classList.add("hidden");
+        return true;
+      }
+      const reasonEl = document.getElementById("offline-reason");
+      if (!navigator.onLine) {
+        reasonEl.textContent = "हे अ‍ॅप वापरण्यासाठी कृपया मोबाईल डेटा किंवा Wi-Fi चालू करा आणि पुन्हा प्रयत्न करा.";
+        document.getElementById("offline-gate").classList.remove("hidden");
+        return false;
+      }
+      try {
+        const res = await fetch(`${API_URL}?action=ping&version=${encodeURIComponent(APP_VERSION)}&_t=${Date.now()}`, { redirect: "follow" });
+        const data = await res.json();
+        if (!data.ok) throw new Error(data.error || "Server offline");
+        document.getElementById("offline-gate").classList.add("hidden");
+
+        // Auto-Update Check if server returns latest_version / min_version
+        if (data.latest_version && compareSemVer(data.latest_version, APP_VERSION) > 0) {
+          const isForced = data.min_version && compareSemVer(data.min_version, APP_VERSION) > 0;
+          const modal = document.getElementById("update-modal");
+          const desc = document.getElementById("update-modal-desc");
+          const dismissBtn = document.getElementById("btn-dismiss-update");
+          const applyBtn = document.getElementById("btn-apply-update");
+          desc.textContent = isForced
+            ? `तुमची आवृत्ती (${APP_VERSION}) जुनी आहे. सुरक्षित वापरासाठी आवृत्ती ${data.latest_version} अपडेट करणे आवश्यक आहे.`
+            : `नवीन आवृत्ती ${data.latest_version} उपलब्ध आहे. उत्तम गती व सुरक्षेसाठी अपडेट करा.`;
+          dismissBtn.classList.toggle("hidden", Boolean(isForced));
+          applyBtn.onclick = () => {
+            if (data.update_url) {
+              window.location.href = data.update_url;
+            } else {
+              window.location.reload(true);
+            }
+          };
+          modal.classList.remove("hidden");
+          if (window.lucide) lucide.createIcons();
+        }
+        return true;
+      } catch (err) {
+        reasonEl.textContent = "सर्व्हरशी संपर्क होऊ शकला नाही. कृपया तुमचे इंटरनेट तपासा आणि पुन्हा प्रयत्न करा.";
+        document.getElementById("offline-gate").classList.remove("hidden");
+        if (location.protocol === "about:" || location.protocol === "blob:" || !location.hostname || location.hostname === "localhost") {
+          document.getElementById("btn-demo-bypass").classList.remove("hidden");
+        }
+        return false;
+      }
+    }
+
+    function saveSession(user, pinHash) {
+      try {
+        localStorage.setItem("shreeuni_session_v32", JSON.stringify({ user, pinHash }));
+      } catch {}
+    }
+
+    function loadSession() {
+      try {
+        const raw = localStorage.getItem("shreeuni_session_v32");
+        return raw ? JSON.parse(raw) : null;
+      } catch { return null; }
+    }
+
+    function clearSession() {
+      try { localStorage.removeItem("shreeuni_session_v32"); } catch {}
+    }
+
+    function enterApp(user, pinHash) {
+      state.user = user;
+      state.pinHash = pinHash;
+      document.getElementById("auth-screen").classList.add("hidden");
+      document.getElementById("app-shell").classList.remove("hidden");
+      document.getElementById("header-user-name").textContent = `${user.name} (${user.user_id})`;
+      updateDirectionUI();
+      if (!IS_DEMO_MODE && !localPreviewBypass) {
+        fetch(API_URL, {
+          method: "POST",
+          body: JSON.stringify({ action: "heartbeat", user_id: user.user_id, pin_hash: pinHash, event: "app_open", app_version: APP_VERSION })
+        }).catch(() => {});
+      }
+    }
+
+    function updateDirectionUI() {
+      const u2s = document.getElementById("dir-u2s");
+      const s2u = document.getElementById("dir-s2u");
+      const sel = document.getElementById("target-font-select");
+      const forceWrap = document.getElementById("force-shree-wrap");
+      const inLabel = document.getElementById("text-input-label");
+      const outLabel = document.getElementById("text-output-label");
+
+      if (state.direction === "u2s") {
+        u2s.className = "px-3 py-2 rounded-xl text-xs sm:text-sm font-semibold border transition flex items-center gap-1.5 bg-indigo-600 text-white border-indigo-600";
+        s2u.className = "px-3 py-2 rounded-xl text-xs sm:text-sm font-semibold border transition flex items-center gap-1.5 bg-white text-slate-700 border-slate-200";
+        forceWrap.classList.add("hidden");
+        inLabel.textContent = "Input (Unicode)";
+        outLabel.textContent = "Output (SHREE-DEV7-0708)";
+      } else {
+        s2u.className = "px-3 py-2 rounded-xl text-xs sm:text-sm font-semibold border transition flex items-center gap-1.5 bg-indigo-600 text-white border-indigo-600";
+        u2s.className = "px-3 py-2 rounded-xl text-xs sm:text-sm font-semibold border transition flex items-center gap-1.5 bg-white text-slate-700 border-slate-200";
+        forceWrap.classList.remove("hidden");
+        inLabel.textContent = "Input (SHREE-DEV7-0708)";
+        outLabel.textContent = "Output (Unicode)";
+      }
+      sel.innerHTML = FONT_OPTIONS[state.direction].map((f) => `<option value="${f}">${f}</option>`).join("");
+      runLiveText();
+    }
+
+    function switchTab(tab) {
+      state.activeTab = tab;
+      ["docx", "files", "text"].forEach((t) => {
+        const btn = document.getElementById(`tab-btn-${t}`);
+        const panel = document.getElementById(`panel-${t}`);
+        if (t === tab) {
+          btn.className = "px-3 py-1.5 text-xs font-semibold rounded-xl bg-white text-indigo-700 shadow-sm transition";
+          panel.classList.remove("hidden");
+        } else {
+          btn.className = "px-3 py-1.5 text-xs font-semibold rounded-xl text-slate-600 hover:text-slate-900 transition";
+          panel.classList.add("hidden");
+        }
+      });
+      if (tab === "files") loadMyFiles();
+    }
+
+    function runLiveText() {
+      const inp = document.getElementById("text-input").value;
+      const convertDigits = Boolean(document.getElementById("digits-toggle")?.checked);
+      document.getElementById("text-output").value = !inp ? "" :
+        (state.direction === "u2s" ? ShreeDev7.unicodeToShree(inp, convertDigits) : ShreeDev7.shreeToUnicode(inp, convertDigits));
+    }
+
+    async function uploadPayloadToCloud(payload, retries = 2) {
+      for (let attempt = 0; attempt <= retries; attempt++) {
+        try {
+          const upRes = await fetch(API_URL, {
+            method: "POST",
+            redirect: "follow",
+            body: JSON.stringify(payload)
+          });
+          const upJson = await upRes.json();
+          if (upJson && upJson.ok) return upJson;
+        } catch (err) {
+          if (attempt === retries) throw err;
+          await new Promise((r) => setTimeout(r, 900 * (attempt + 1)));
+        }
+      }
+      return null;
+    }
+
+    async function handleDocxUploadAndConvert(file) {
+      if (!file || !/\.docx$/i.test(file.name)) {
+        showToast("फक्त .docx फाईल निवडा.", "error");
+        return;
+      }
+      const online = await checkOnlineGate();
+      if (!online) return;
+
+      const syncCard = document.getElementById("sync-status-card");
+      const setConvProgress = (pct, label) => {
+        syncCard.classList.remove("hidden");
+        document.getElementById("sync-status-text").textContent = label;
+        document.getElementById("sync-progress-pct").textContent = `${pct}%`;
+        document.getElementById("sync-progress-bar").style.width = `${pct}%`;
+      };
+      setConvProgress(15, "फाईल वाचत आहे...");
+
+      try {
+        const targetFont = document.getElementById("target-font-select").value;
+        const convertDigits = Boolean(document.getElementById("digits-toggle")?.checked);
+        const forceShree = Boolean(document.getElementById("force-shree-toggle")?.checked);
+        const opts = {
+          direction: state.direction,
+          targetFont,
+          mergeRuns: true,
+          headersFooters: true,
+          preserveLatin: true,
+          convertDigits,
+          forceShree
+        };
+
+        const tConv0 = performance.now();
+        const fileKb = Math.max(1, Math.round(file.size / 1024));
+        setConvProgress(25, `फाईल कन्व्हर्ट होत आहे... (${fileKb} KB)`);
+        const convRes = await convertDocxFile(file, opts);
+        const convSec = Math.max(0.05, (performance.now() - tConv0) / 1000);
+        const convKbps = Math.max(1, Math.round(fileKb / convSec));
+        setConvProgress(55, `कन्व्हर्ट पूर्ण • ${convKbps} KB/s`);
+
+        const origBuf = await file.arrayBuffer();
+        const fileHash = await sha256Hex(origBuf);
+        const origB64 = await blobToBase64(file);
+        const convB64 = await blobToBase64(convRes.blob);
+        const uniB64 = state.direction === "u2s" ? origB64 : convB64;
+        const shreeB64 = state.direction === "u2s" ? convB64 : origB64;
+
+        setConvProgress(85, `क्लाउडवर सेव्ह होत आहे...`);
+        if (!IS_DEMO_MODE && !localPreviewBypass) {
+          try {
+            const payload = {
+              action: "upload_converted",
+              user_id: state.user.user_id,
+              pin_hash: state.pinHash,
+              original_name: file.name,
+              direction: state.direction,
+              file_hash: fileHash,
+              unicode_base64: uniB64,
+              shree_base64: shreeB64
+            };
+            const upJson = await uploadPayloadToCloud(payload, 2);
+            if (upJson && upJson.ok) {
+              convRes.driveId = state.direction === "u2s" ? upJson.shree_drive_id : upJson.unicode_drive_id;
+            }
+          } catch {
+            showToast("फाईल कन्व्हर्ट झाली, पण क्लाउड सेव्हमध्ये अडचण आली.", "info");
+          }
+        } else {
+          state.demoFiles.unshift({
+            file_id: "F" + Date.now(),
+            timestamp: new Date().toLocaleString(),
+            direction: state.direction,
+            original_name: file.name,
+            size_kb: Math.max(1, Math.round(convRes.sizeBytes / 1024)),
+            uniBlob: state.direction === "u2s" ? file : convRes.blob,
+            shreeBlob: state.direction === "u2s" ? convRes.blob : file
+          });
+        }
+
+        setConvProgress(100, "फाईल कन्व्हर्ट झाली!");
+        state.results.unshift(convRes);
+        renderResults();
+        showToast("फाईल कन्व्हर्ट झाली!", "success");
+      } catch (err) {
+        showToast(err.message || "Error converting file", "error");
+      } finally {
+        syncCard.classList.add("hidden");
+      }
+    }
+
+    function renderResults() {
+      const list = document.getElementById("results-list");
+      list.innerHTML = state.results.map((r, i) => {
+        const samples = (r.previewSamples || []).slice(0, 2);
+        const previewHtml = samples.length > 0
+          ? `<div class="mt-3 pt-2.5 border-t border-white/60 space-y-1.5">
+              ${samples.map((sm) => `
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-[11px] bg-white/55 rounded-xl px-2.5 py-1.5">
+                  <div class="text-slate-500 truncate font-devanagari">${escapeHtml(sm.before)}</div>
+                  <div class="text-slate-900 font-medium truncate font-devanagari">→ ${escapeHtml(sm.after)}</div>
+                </div>`).join("")}
+            </div>` : "";
+        return `
+        <div class="liquid-glass rounded-[22px] p-4 space-y-1">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div class="min-w-0">
+              <div class="font-semibold text-sm text-slate-900 truncate">${escapeHtml(r.outputName)}</div>
+              <div class="text-xs text-slate-500 mt-0.5">${Math.max(1, Math.round(r.sizeBytes / 1024))} KB • ${r.elapsedMs} ms • ${r.runsConverted} runs</div>
+            </div>
+            <div class="flex gap-2 shrink-0">
+              <button type="button" data-idx="${i}" class="btn-dl px-4 py-2 rounded-xl liquid-btn-primary text-white text-xs font-semibold">Download</button>
+              <button type="button" data-sidx="${i}" class="btn-share px-3.5 py-2 rounded-xl liquid-pill text-slate-800 text-xs font-semibold">Open / Share</button>
+            </div>
+          </div>
+          ${previewHtml}
+        </div>`;
+      }).join("");
+      list.querySelectorAll(".btn-dl").forEach((b) => {
+        b.addEventListener("click", () => {
+          const item = state.results[Number(b.dataset.idx)];
+          if (item) triggerDownload(item.blob, item.outputName);
+        });
+      });
+      list.querySelectorAll(".btn-share").forEach((b) => {
+        b.addEventListener("click", () => {
+          const item = state.results[Number(b.dataset.sidx)];
+          if (item) shareDocxFile(item.blob, item.outputName);
+        });
+      });
+    }
+
+    // Secure POST helper (avoids putting pin_hash in URL query strings)
+    async function postApi(payload) {
+      const res = await fetch(API_URL, {
+        method: "POST",
+        redirect: "follow",
+        body: JSON.stringify(payload)
+      });
+      return res.json();
+    }
+
+    async function loadMyFiles() {
+      const listEl = document.getElementById("my-files-list");
+      listEl.innerHTML = `<div class="text-xs text-slate-500 p-4 bg-white rounded-2xl border border-slate-200">लोड होत आहे...</div>`;
+
+      if (IS_DEMO_MODE || localPreviewBypass) {
+        renderMyFiles(state.demoFiles, true);
+        return;
+      }
+      try {
+        let data = await postApi({
+          action: "my_files",
+          user_id: state.user.user_id,
+          pin_hash: state.pinHash
+        }).catch(() => null);
+
+        if (!data || !data.ok) {
+          const url = `${API_URL}?action=my_files&user_id=${encodeURIComponent(state.user.user_id)}&pin_hash=${encodeURIComponent(state.pinHash)}`;
+          const res = await fetch(url);
+          data = await res.json();
+        }
+        if (!data.ok) throw new Error(data.error);
+        renderMyFiles(data.files || [], false);
+      } catch (err) {
+        listEl.innerHTML = `<div class="text-xs text-rose-600 p-4 bg-rose-50 rounded-2xl">${escapeHtml(err.message)}</div>`;
+      }
+    }
+
+    function renderMyFiles(files, isDemo) {
+      const listEl = document.getElementById("my-files-list");
+      if (files.length === 0) {
+        listEl.innerHTML = `<div class="text-xs text-slate-500 p-6 text-center bg-white rounded-2xl border border-slate-200">अद्याप कोणतीही फाईल अपलोड केलेली नाही.</div>`;
+        return;
+      }
+      listEl.innerHTML = files.map((f, idx) => `
+        <div class="liquid-glass rounded-[22px] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <div class="font-semibold text-sm text-slate-900">${escapeHtml(f.original_name)}</div>
+            <div class="text-xs text-slate-500 mt-0.5">${escapeHtml(f.timestamp)} • ${f.size_kb} KB</div>
+          </div>
+          <div class="flex gap-2">
+            <button type="button" data-fidx="${idx}" data-kind="uni" class="btn-cloud-dl px-3 py-1.5 rounded-lg bg-indigo-50 text-indigo-700 text-xs font-semibold hover:bg-indigo-100">Unicode</button>
+            <button type="button" data-fidx="${idx}" data-kind="shree" class="btn-cloud-dl px-3 py-1.5 rounded-lg bg-slate-100 text-slate-700 text-xs font-semibold hover:bg-slate-200">Shree-Dev</button>
+          </div>
+        </div>
+      `).join("");
+
+      listEl.querySelectorAll(".btn-cloud-dl").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          const f = files[Number(btn.dataset.fidx)];
+          const kind = btn.dataset.kind;
+          if (isDemo) {
+            const blob = kind === "uni" ? f.uniBlob : f.shreeBlob;
+            triggerDownload(blob, f.original_name);
+            return;
+          }
+          const driveId = kind === "uni" ? f.unicode_drive_id : f.shree_drive_id;
+          const tDl0 = performance.now();
+          setDownloadProgress(true, 25, "फाईल डाउनलोड होत आहे...");
+          try {
+            let d = await postApi({
+              action: "download",
+              user_id: state.user.user_id,
+              pin_hash: state.pinHash,
+              drive_id: driveId
+            }).catch(() => null);
+
+            if (!d || !d.ok) {
+              const url = `${API_URL}?action=download&user_id=${encodeURIComponent(state.user.user_id)}&pin_hash=${encodeURIComponent(state.pinHash)}&drive_id=${encodeURIComponent(driveId)}`;
+              const res = await fetch(url);
+              d = await res.json();
+            }
+            if (d.ok) {
+              const dlBlob = base64ToBlob(d.base64, d.mimeType);
+              const dlSec = Math.max(0.1, (performance.now() - tDl0) / 1000);
+              const dlKbps = Math.max(1, Math.round((dlBlob.size / 1024) / dlSec));
+              setDownloadProgress(true, 95, `डाउनलोड • ${dlKbps} KB/s`);
+              triggerDownload(dlBlob, d.filename);
+            } else {
+              setDownloadProgress(false);
+              showToast(d.error || "Download error", "error");
+            }
+          } catch (err) {
+            setDownloadProgress(false);
+            showToast(err.message || "Download error", "error");
+          }
+        });
+      });
+    }
+
+    function openGuideModal() {
+      document.getElementById("guide-modal").classList.remove("hidden");
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function closeGuideModal() {
+      document.getElementById("guide-modal").classList.add("hidden");
+      try { localStorage.setItem("shreeuni_seen_guide", "1"); } catch {}
+    }
+
+    let cachedHardwareDeviceId = "";
+    async function getHardwareDeviceId() {
+      if (cachedHardwareDeviceId) return cachedHardwareDeviceId;
+      try {
+        const cap = window.Capacitor && window.Capacitor.Plugins;
+        if (cap && cap.Device && typeof cap.Device.getId === "function") {
+          const info = await cap.Device.getId();
+          if (info && info.identifier) {
+            cachedHardwareDeviceId = "HW-" + String(info.identifier).toUpperCase();
+            return cachedHardwareDeviceId;
+          }
+        }
+      } catch {}
+      try {
+        const fpRaw = [
+          navigator.userAgent || "",
+          navigator.platform || "",
+          navigator.language || "",
+          String(screen.width || 0) + "x" + String(screen.height || 0) + "x" + String(screen.colorDepth || 0),
+          String(navigator.hardwareConcurrency || 0),
+          String(navigator.deviceMemory || 0),
+          Intl.DateTimeFormat().resolvedOptions().timeZone || ""
+        ].join("|");
+        const fpHash = (await sha256Hex(fpRaw)).slice(0, 12).toUpperCase();
+        let saved = localStorage.getItem("adx_hw_device_v32");
+        if (!saved) {
+          saved = "HWFP-" + fpHash;
+          localStorage.setItem("adx_hw_device_v32", saved);
+        }
+        cachedHardwareDeviceId = saved;
+        return cachedHardwareDeviceId;
+      } catch {
+        return "HWFP-FALLBACK";
+      }
+    }
+
+    async function syncRemoteJodaksharPatch() {
+      if (IS_DEMO_MODE) return;
+      try {
+        const res = await fetch(`${API_URL}?action=get_patch&_t=${Date.now()}`, { redirect: "follow" });
+        const data = await res.json();
+        if (data && data.ok && Array.isArray(data.rules)) {
+          ShreeDev7.setRemotePatches(data.rules);
+        }
+      } catch {}
+    }
+
+    async function initApp() {
+      if (window.lucide) lucide.createIcons();
+      checkOnlineGate();
+      syncRemoteJodaksharPatch();
+
+      document.getElementById("btn-dismiss-update").addEventListener("click", () => {
+        document.getElementById("update-modal").classList.add("hidden");
+      });
+
+      document.getElementById("btn-open-guide-auth").addEventListener("click", openGuideModal);
+      document.getElementById("btn-open-guide-app").addEventListener("click", openGuideModal);
+      document.getElementById("btn-close-guide").addEventListener("click", closeGuideModal);
+      document.getElementById("btn-close-guide-x").addEventListener("click", closeGuideModal);
+
+      const openLegal = (type) => {
+        const titleEl = document.getElementById("legal-modal-title");
+        const bodyEl = document.getElementById("legal-modal-body");
+        if (type === "privacy") {
+          titleEl.textContent = "Privacy Policy & Data Security • VISION ADX";
+          bodyEl.innerHTML = "<p><strong>१. स्थानिक कन्व्हर्शन:</strong> तुमच्या .docx फाईल्सचे रूपांतरण थेट तुमच्याच फोनवर होते.</p><p><strong>२. 256-bit सुरक्षित क्लाउड सिंक:</strong> तुमची <strong>My Files</strong> हिस्ट्री सुरक्षित ठेवण्यासाठी आणि पुन्हा डाउनलोड करता यावे म्हणून फाईल्स HTTPS व 256-bit सुरक्षित क्लाउड स्टोरेजमध्ये फक्त तुमच्या खात्याशी जोडून जतन केल्या जातात. तुमचा PIN नेहमी SHA-256 एन्क्रिप्टेड असतो.</p><p><strong>३. शून्य शेअरिंग व डेटा हटवणे:</strong> तुमचे दस्तऐवज कोणत्याही तृतीय पक्षाशी शेअर केले जात नाहीत. तुमचा डेटा कायमचा हटवण्यासाठी संपर्क: <strong>borsa6600@gmail.com</strong>.</p>";
+        } else {
+          titleEl.textContent = "Terms of Service • VISION ADX";
+          bodyEl.innerHTML = "<p>हे अ‍ॅप केवळ कायदेशीर Unicode ↔ SHREE-DEV7-0708 दस्तऐवज रूपांतरणासाठी आहे. तुमच्या सर्व दस्तऐवजांचा पूर्ण मालकी हक्क तुमचाच राहतो.</p><p>खात्याच्या सुरक्षेसाठी सिंगल-डिव्हाइस लॉक व नियमित सिक्युरिटी अपडेट्स लागू आहेत. अ‍ॅपचा गैरवापर किंवा अनधिकृत प्रवेश आढळल्यास खाते बंद करण्याचा अधिकार Admin कडे राखीव आहे. संपर्क: <strong>borsa6600@gmail.com</strong>.</p>";
+        }
+        document.getElementById("legal-modal").classList.remove("hidden");
+        if (window.lucide) lucide.createIcons();
+      };
+      const closeLegal = () => document.getElementById("legal-modal").classList.add("hidden");
+      document.querySelectorAll(".btn-open-privacy").forEach((b) => b.addEventListener("click", () => openLegal("privacy")));
+      document.querySelectorAll(".btn-open-terms").forEach((b) => b.addEventListener("click", () => openLegal("terms")));
+      document.getElementById("btn-close-legal").addEventListener("click", closeLegal);
+      document.getElementById("btn-close-legal-x").addEventListener("click", closeLegal);
+
+      try {
+        if (!localStorage.getItem("shreeuni_seen_guide")) {
+          openGuideModal();
+        }
+      } catch {}
+
+      const saved = loadSession();
+      if (saved && saved.user && saved.pinHash) {
+        enterApp(saved.user, saved.pinHash);
+      }
+
+      document.getElementById("btn-retry-online").addEventListener("click", checkOnlineGate);
+      document.getElementById("btn-demo-bypass").addEventListener("click", () => {
+        localPreviewBypass = true;
+        document.getElementById("offline-gate").classList.add("hidden");
+        document.getElementById("demo-banner").classList.remove("hidden");
+      });
+
+      async function handleAuthSubmit(e) {
+        if (e) e.preventDefault();
+        try {
+        const online = await checkOnlineGate();
+        if (!online) return;
+
+        const name = document.getElementById("auth-name").value.trim();
+        const mobile = document.getElementById("auth-mobile").value.trim();
+        const pin = document.getElementById("auth-pin").value.trim();
+        if (!name) {
+          showToast("कृपया तुमचे पूर्ण नाव टाका.", "error");
+          return;
+        }
+        if (!/^[6-9]\d{9}$/.test(mobile) || /^(\d)\1{9}$/.test(mobile)) {
+          showToast("कृपया वैध १०-अंकी मोबाईल नंबर टाका.", "error");
+          return;
+        }
+        if (!pin || pin.length < 4) {
+          showToast("कृपया ४ ते ६ अंकी PIN टाका.", "error");
+          return;
+        }
+        const pinHash = await sha256Hex(pin);
+
+        if (IS_DEMO_MODE || localPreviewBypass) {
+          const user = { user_id: "U1001", name, mobile, status: "Active" };
+          saveSession(user, pinHash);
+          enterApp(user, pinHash);
+          return;
+        }
+
+        const btn = document.getElementById("btn-auth-submit");
+        btn.disabled = true;
+        btn.textContent = "तपासत आहे...";
+        try {
+          const res = await fetch(API_URL, {
+            method: "POST",
+            body: JSON.stringify({
+              action: "register_or_login",
+              name, mobile, pin_hash: pinHash,
+              device_id: await getHardwareDeviceId(),
+              single_device_lock: true,
+              app_version: APP_VERSION
+            })
+          });
+          const data = await res.json();
+          if (!data.ok) throw new Error(data.error);
+          saveSession(data.user, pinHash);
+          enterApp(data.user, pinHash);
+        } catch (err) {
+          showToast(err.message || "Login failed", "error");
+        } finally {
+          btn.disabled = false;
+          btn.textContent = "लॉगिन / खाते सुरू करा";
+        }
+        } catch (outerErr) {
+          showToast(outerErr && outerErr.message ? outerErr.message : "Login error", "error");
+        }
+      }
+      document.getElementById("auth-form").addEventListener("submit", handleAuthSubmit);
+      document.getElementById("btn-auth-submit").addEventListener("click", handleAuthSubmit);
+
+      document.getElementById("btn-logout").addEventListener("click", () => {
+        clearSession();
+        state.user = null;
+        document.getElementById("app-shell").classList.add("hidden");
+        document.getElementById("auth-screen").classList.remove("hidden");
+      });
+
+      document.getElementById("tab-btn-docx").addEventListener("click", () => switchTab("docx"));
+      document.getElementById("tab-btn-files").addEventListener("click", () => switchTab("files"));
+      document.getElementById("tab-btn-text").addEventListener("click", () => switchTab("text"));
+      document.getElementById("btn-refresh-files").addEventListener("click", loadMyFiles);
+
+      document.getElementById("dir-u2s").addEventListener("click", () => { state.direction = "u2s"; updateDirectionUI(); });
+      document.getElementById("dir-s2u").addEventListener("click", () => { state.direction = "s2u"; updateDirectionUI(); });
+      document.getElementById("btn-swap-dir").addEventListener("click", () => {
+        state.direction = state.direction === "u2s" ? "s2u" : "u2s";
+        updateDirectionUI();
+      });
+      document.getElementById("digits-toggle").addEventListener("change", runLiveText);
+
+      const dz = document.getElementById("drop-zone");
+      const fi = document.getElementById("file-input");
+      document.getElementById("btn-browse").addEventListener("click", (e) => { e.stopPropagation(); fi.click(); });
+      dz.addEventListener("click", () => fi.click());
+      fi.addEventListener("change", async (e) => { for (const f of Array.from(e.target.files || [])) { await handleDocxUploadAndConvert(f); } fi.value = ""; });
+      dz.addEventListener("dragover", (e) => { e.preventDefault(); dz.classList.add("drop-active"); });
+      dz.addEventListener("dragleave", () => dz.classList.remove("drop-active"));
+      dz.addEventListener("drop", async (e) => { e.preventDefault(); dz.classList.remove("drop-active"); for (const f of Array.from(e.dataTransfer.files || [])) { await handleDocxUploadAndConvert(f); } });
+
+      document.getElementById("text-input").addEventListener("input", runLiveText);
+
+      // On-Screen SHREE-DEV7-0708 Virtual Keyboard for Mobile Word Repair
+      const KBD_SETS = {
+        matra: [
+          ["अ", "A"], ["आ", "Am"], ["इ", "B"], ["ई", "B©"], ["उ", "C"], ["ऊ", "D$"],
+          ["ए", "E"], ["ऐ", "Eo"], ["ओ", "Amo"], ["औ", "Am¡"], ["ऑ", "Am°"], ["ॲ", "A°"],
+          ["ा", "m"], ["ि", "{"], ["ी", "r"], ["ु", "w"], ["ू", "y"], ["ृ", "¥"],
+          ["े", "o"], ["ै", "¡"], ["ो", "mo"], ["ौ", "m¡"], ["ं", "§"], ["र् (रफार)", "©"],
+          ["् (हलंत)", "²"], ["ः", "…"], ["ँ", "±"], ["।", "&"], ["॥", "&&"], ["ॉ", "m°"]
+        ],
+        vyanjan: [
+          ["क", "H$"], ["ख", "I"], ["ग", "J"], ["घ", "K"], ["च", "M"], ["छ", "N>"],
+          ["ज", "O"], ["झ", "P"], ["ट", "Q>"], ["ठ", "R>"], ["ड", "S>"], ["ढ", "T>"],
+          ["ण", "U"], ["त", "V"], ["थ", "W"], ["द", "X"], ["ध", "Y"], ["न", "Z"],
+          ["प", "n"], ["फ", "\$"], ["ब", "~"], ["भ", "^"], ["म", "_"], ["य", "¶"],
+          ["र", "a"], ["ल", "b"], ["व", "d"], ["श", "e"], ["ष", "f"], ["स", "g"],
+          ["ह", "h"], ["ळ", "i"], ["क्ष", "j"], ["ज्ञ", "k"], ["त्र", "Ì"], ["श्र", "l"]
+        ],
+        jod: [
+          ["प्र", "à"], ["क्र", "H«$"], ["ग्र", "J«"], ["द्र", "Ð"], ["द्य", "Ú"], ["द्व", "Û"],
+          ["द्द", "Ô"], ["द्ध", "Õ"], ["क्त", "º$"], ["त्त", "Îm"], ["न्न", "Þm"], ["ष्ट", "ï>"],
+          ["ष्ठ", "ð>"], ["ष्ट्र", "ï>´"], ["श्व", "œ"], ["श्च", "ü"], ["रु", "é"], ["रू", "ê"],
+          ["हृ", "ö"], ["दृ", "Ñ"], ["र्‍", "è"], ["्र", "«"], ["्य", "ç"], ["्व", "‰"]
+        ]
+      };
+
+      let activeKbdTab = "matra";
+      const renderShreeKeyboard = () => {
+        const grid = document.getElementById("shree-kbd-keys");
+        if (!grid) return;
+        const keys = KBD_SETS[activeKbdTab] || KBD_SETS.matra;
+        grid.innerHTML = keys.map(([label, shreeCode]) => `
+          <button type="button" data-uni="${escapeHtml(label.split(' ')[0])}" data-shree="${escapeHtml(shreeCode)}"
+            class="shree-key py-2 px-1 rounded-xl bg-white/80 hover:bg-indigo-50 active:scale-95 border border-white text-center shadow-sm transition">
+            <div class="text-sm font-bold text-slate-900 font-devanagari leading-tight">${escapeHtml(label.split(' ')[0])}</div>
+            <div class="text-[10px] text-indigo-600 font-mono truncate">${escapeHtml(shreeCode)}</div>
+          </button>
+        `).join("");
+
+        grid.querySelectorAll(".shree-key").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const ta = document.getElementById("text-input");
+            const insertVal = state.direction === "s2u" ? btn.dataset.shree : btn.dataset.uni;
+            const start = ta.selectionStart ?? ta.value.length;
+            const end = ta.selectionEnd ?? ta.value.length;
+            ta.value = ta.value.slice(0, start) + insertVal + ta.value.slice(end);
+            const pos = start + insertVal.length;
+            ta.setSelectionRange(pos, pos);
+            ta.focus();
+            runLiveText();
+          });
+        });
+      };
+
+      const switchKbdTab = (tabName) => {
+        activeKbdTab = tabName;
+        ["matra", "vyanjan", "jod"].forEach((t) => {
+          const b = document.getElementById(`kbd-tab-${t}`);
+          if (!b) return;
+          b.className = t === tabName
+            ? "kbd-tab px-2.5 py-1 rounded-xl text-[11px] font-semibold bg-indigo-600 text-white"
+            : "kbd-tab px-2.5 py-1 rounded-xl text-[11px] font-semibold liquid-pill text-slate-700";
+        });
+        renderShreeKeyboard();
+      };
+
+      document.getElementById("kbd-tab-matra")?.addEventListener("click", () => switchKbdTab("matra"));
+      document.getElementById("kbd-tab-vyanjan")?.addEventListener("click", () => switchKbdTab("vyanjan"));
+      document.getElementById("kbd-tab-jod")?.addEventListener("click", () => switchKbdTab("jod"));
+      document.getElementById("btn-toggle-shree-kbd")?.addEventListener("click", () => {
+        document.getElementById("shree-keyboard-card")?.classList.toggle("hidden");
+      });
+      document.getElementById("kbd-space")?.addEventListener("click", () => {
+        const ta = document.getElementById("text-input");
+        const start = ta.selectionStart ?? ta.value.length;
+        ta.value = ta.value.slice(0, start) + " " + ta.value.slice(ta.selectionEnd ?? start);
+        ta.setSelectionRange(start + 1, start + 1);
+        ta.focus();
+        runLiveText();
+      });
+      document.getElementById("kbd-backspace")?.addEventListener("click", () => {
+        const ta = document.getElementById("text-input");
+        const start = ta.selectionStart ?? ta.value.length;
+        const end = ta.selectionEnd ?? ta.value.length;
+        if (start !== end) {
+          ta.value = ta.value.slice(0, start) + ta.value.slice(end);
+          ta.setSelectionRange(start, start);
+        } else if (start > 0) {
+          ta.value = ta.value.slice(0, start - 1) + ta.value.slice(start);
+          ta.setSelectionRange(start - 1, start - 1);
+        }
+        ta.focus();
+        runLiveText();
+      });
+      document.getElementById("kbd-clear")?.addEventListener("click", () => {
+        const ta = document.getElementById("text-input");
+        ta.value = "";
+        ta.focus();
+        runLiveText();
+      });
+      renderShreeKeyboard();
+      document.getElementById("btn-copy-text").addEventListener("click", async () => {
+        const out = document.getElementById("text-output");
+        if (!out.value) return;
+        try {
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            await navigator.clipboard.writeText(out.value);
+          } else {
+            out.select();
+            document.execCommand("copy");
+          }
+          showToast("कॉपी केले!", "success");
+        } catch {
+          out.select();
+          document.execCommand("copy");
+          showToast("कॉपी केले!", "success");
+        }
+      });
+
+      // Report Wrong Word modal controls
+      const modal = document.getElementById("report-modal");
+      const openBtn = document.getElementById("btn-open-report-app");
+      const closeX = document.getElementById("btn-close-report-x");
+      const submitBtn = document.getElementById("btn-submit-report");
+      if (modal && openBtn) {
+        openBtn.addEventListener("click", () => {
+          document.getElementById("report-wrong-word").value = "";
+          document.getElementById("report-right-word").value = "";
+          modal.classList.remove("hidden");
+        });
+        closeX.addEventListener("click", () => modal.classList.add("hidden"));
+        modal.addEventListener("click", (e) => { if (e.target === modal) modal.classList.add("hidden"); });
+
+        submitBtn.addEventListener("click", async () => {
+          const wrong = document.getElementById("report-wrong-word").value.trim();
+          const right = document.getElementById("report-right-word").value.trim();
+          if (!wrong) { showToast("कृपया चुकीचा शब्द टाका", "error"); return; }
+
+          submitBtn.disabled = true;
+          submitBtn.textContent = "पाठवत आहे...";
+          try {
+            if (!IS_DEMO_MODE && !localPreviewBypass) {
+              await fetch(API_URL, {
+                method: "POST",
+                body: JSON.stringify({
+                  action: "report_word",
+                  wrong_word: wrong,
+                  right_word: right,
+                  device_id: await getHardwareDeviceId(),
+                  user_id: state.user ? state.user.user_id : "guest"
+                })
               });
-              return "<script>" + res.getObfuscatedCode() + "</script>";
-            });
-            fs.writeFileSync("dist/index.html", html);
-          '
-          SHA=$(sha256sum dist/index.html | awk '{print $1}')
-          echo "{\"version\":\"3.2.0\",\"sha256\":\"$SHA\"}" > dist/version.json
+            }
+            modal.classList.add("hidden");
+            showToast("चुकीचा शब्द अ‍ॅडमिनकडे यशस्वीरित्या पाठवला!", "success");
+          } catch {
+            showToast("रिपोर्ट पाठवताना अडचण आली", "error");
+          } finally {
+            submitBtn.disabled = false;
+            submitBtn.textContent = "अ‍ॅडमिनकडे पाठवा (Submit)";
+          }
+        });
+      }
+    }
 
-      - uses: actions/upload-artifact@v4
-        with:
-          name: ota-dist
-          path: dist/
-
-      - uses: actions/upload-pages-artifact@v3
-        with:
-          path: dist
-
-  deploy-pages:
-    needs: build-ota
-    runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    steps:
-      - id: deployment
-        uses: actions/deploy-pages@v4
+    if (document.readyState === "loading") {
+      document.addEventListener("DOMContentLoaded", initApp);
+    } else {
+      initApp();
+    }
+  </script>
+</body>
+</html>

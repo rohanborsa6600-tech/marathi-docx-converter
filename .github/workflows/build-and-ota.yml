@@ -46,7 +46,7 @@ jobs:
                 compact: true,
                 controlFlowFlattening: false,
                 stringArray: true,
-                stringArrayEncoding: ["base64"]
+                unicodeEscapeSequence: true
               });
               html = html.slice(0, start) + openTag + res.getObfuscatedCode() + closeTag + html.slice(end + closeTag.length);
             }

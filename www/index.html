@@ -15,6 +15,18 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+Devanagari:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script>
+    window.addEventListener("error", function (ev) {
+      var b = document.getElementById("js-err-banner");
+      if (!b) {
+        b = document.createElement("div");
+        b.id = "js-err-banner";
+        b.style.cssText = "position:fixed;top:8px;left:8px;right:8px;z-index:99999;background:#fee2e2;color:#991b1b;padding:8px 12px;border-radius:10px;font-size:12px;font-family:monospace;border:1px solid #fca5a5;";
+        (document.body || document.documentElement).appendChild(b);
+      }
+      b.textContent = "JS Error: " + (ev.message || "Script error") + (ev.lineno ? " (line " + ev.lineno + ")" : "");
+    });
+  </script>
   <style>
     :root {
       --glass-bg: rgba(255, 255, 255, 0.58);
@@ -118,7 +130,7 @@
             <p class="text-[11px] text-slate-500 font-medium">Quick Guide • VISION ADX</p>
           </div>
         </div>
-        <button id="btn-close-guide-x" type="button" class="p-2 rounded-xl liquid-pill text-slate-500 hover:text-slate-900">
+        <button id="btn-close-guide-x" type="button" onclick="window.closeGuideModal && closeGuideModal()" class="p-2 rounded-xl liquid-pill text-slate-500 hover:text-slate-900">
           <i data-lucide="x" class="w-4 h-4"></i>
         </button>
       </div>
@@ -152,7 +164,7 @@
         </div>
       </div>
 
-      <button id="btn-close-guide" type="button" class="liquid-btn-primary w-full py-3 rounded-2xl text-white text-sm font-semibold">
+      <button id="btn-close-guide" type="button" onclick="window.closeGuideModal && closeGuideModal()" class="liquid-btn-primary w-full py-3 rounded-2xl text-white text-sm font-semibold">
         Got It, Let’s Start
       </button>
     </div>
@@ -218,7 +230,7 @@
         <div class="bg-white/55 border border-white/80 rounded-2xl p-4 text-xs text-slate-600 leading-relaxed">
           Sign in <strong>once</strong> with your Google account. Your existing plan and converted files stay synced securely to this device.
         </div>
-        <button id="btn-google-signin" type="button" class="w-full py-3.5 px-4 rounded-2xl bg-white hover:bg-slate-50 active:scale-[0.99] transition border border-slate-200/90 shadow-md flex items-center justify-center gap-3 text-sm font-semibold text-slate-800">
+        <button id="btn-google-signin" type="button" onclick="window.handleGoogleSignInClick && handleGoogleSignInClick()" class="w-full py-3.5 px-4 rounded-2xl bg-white hover:bg-slate-50 active:scale-[0.99] transition border border-slate-200/90 shadow-md flex items-center justify-center gap-3 text-sm font-semibold text-slate-800">
           <svg class="w-5 h-5 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
             <path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z"/>
             <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24Z"/>
@@ -231,7 +243,7 @@
 
       <div class="pt-2 border-t border-slate-200/70 space-y-2">
         <div class="flex items-center justify-between text-xs">
-          <button id="btn-open-guide-auth" type="button" class="font-semibold text-indigo-600 hover:text-indigo-800 inline-flex items-center gap-1">
+          <button id="btn-open-guide-auth" type="button" onclick="window.openGuideModal && openGuideModal()" class="font-semibold text-indigo-600 hover:text-indigo-800 inline-flex items-center gap-1">
             <i data-lucide="help-circle" class="w-3.5 h-3.5"></i>
             How to Use
           </button>
@@ -1823,7 +1835,7 @@
         document.getElementById("demo-banner").classList.remove("hidden");
       });
 
-      document.getElementById("btn-google-signin").addEventListener("click", handleGoogleSignInClick);
+      // btn-google-signin uses inline onclick for WebView/Safari reliability
 
       if (firebaseAuth) {
         firebaseAuth.getRedirectResult().then((res) => {

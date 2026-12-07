@@ -108,10 +108,16 @@
       <div class="mx-auto w-14 h-14 rounded-2xl bg-indigo-500/15 text-indigo-600 border border-indigo-200/70 flex items-center justify-center shadow-inner">
         <i data-lucide="sparkles" class="w-7 h-7"></i>
       </div>
-      <h2 class="text-lg font-bold text-slate-900 tracking-tight">नवीन अपडेट उपलब्ध आहे</h2>
+      <h2 class="text-lg font-bold text-slate-900 tracking-tight">नवीन सुरक्षितता अपडेट उपलब्ध आहे</h2>
       <p id="update-modal-desc" class="text-xs sm:text-sm text-slate-600 leading-relaxed">
-        अ‍ॅपची नवीन सुरक्षित आवृत्ती उपलब्ध झाली आहे. कृपया अपडेट करा.
+        तुमच्या खात्याच्या व दस्तऐवजांच्या सुरक्षेसाठी ही नवीन आवृत्ती अपडेट करणे आवश्यक आहे.
       </p>
+      <div class="text-left bg-white/65 border border-white/80 rounded-2xl p-3.5 space-y-1.5 text-xs text-slate-700">
+        <div class="font-bold text-indigo-700">या अपडेटमध्ये काय नवीन आहे?</div>
+        <div>• <strong>अधिक मजबूत सुरक्षा:</strong> अनोळखी डिव्हाइसपासून खात्याचे संरक्षण व सुरक्षित लॉगिन.</div>
+        <div>• <strong>ऑन-स्क्रीन SHREE-DEV7 कीबोर्ड:</strong> मोबाईलवर शब्द रिपेअर करण्यासाठी खास कीपॅड.</div>
+        <div>• <strong>अचूक जोडाक्षरे:</strong> दोन्ही दिशांनी सुधारित कन्व्हर्शन इंजिन.</div>
+      </div>
       <div class="flex flex-col gap-2 pt-1">
         <button id="btn-apply-update" type="button" class="liquid-btn-primary w-full py-3 rounded-2xl text-white text-sm font-semibold">
           आता अपडेट करा (Update Now)
@@ -231,21 +237,39 @@
         <strong>Preview Mode:</strong> सध्या डेमो मोड चालू आहे. लाईव्ह सर्व्हरवर सर्व नोंदी आपोआप सेव्ह होतात.
       </div>
 
-      <form id="auth-form" class="space-y-4">
+      <div class="bg-emerald-500/10 border border-emerald-300/60 text-emerald-950 text-[11px] sm:text-xs rounded-2xl p-3 flex items-start gap-2.5">
+        <i data-lucide="shield-check" class="w-4 h-4 text-emerald-600 shrink-0 mt-0.5"></i>
+        <div class="leading-relaxed">
+          <strong>१००% सुरक्षित आणि खाजगी:</strong> तुमची फाईल थेट फोनवरच कन्व्हर्ट होते. 256-bit सुरक्षित सिंक व सिंगल-डिव्हाइस लॉकमुळे तुमचे दस्तऐवज फक्त तुमच्याच खात्यात सुरक्षित राहतात.
+        </div>
+      </div>
+
+      <form id="auth-form" class="space-y-3.5">
         <div>
-          <label for="auth-name" class="block text-xs font-semibold text-slate-700 mb-1.5 ml-1">तुमचे पूर्ण नाव</label>
-          <input id="auth-name" type="text" required placeholder="उदा. राहुल पाटील" class="liquid-input w-full rounded-2xl px-4 py-3 text-sm text-slate-900" />
+          <label for="auth-name" class="block text-xs font-semibold text-slate-700 mb-1 ml-1">तुमचे पूर्ण नाव</label>
+          <input id="auth-name" type="text" required placeholder="उदा. राहुल पाटील" class="liquid-input w-full rounded-2xl px-4 py-2.5 text-sm text-slate-900" />
         </div>
         <div>
-          <label for="auth-mobile" class="block text-xs font-semibold text-slate-700 mb-1.5 ml-1">मोबाईल नंबर</label>
-          <input id="auth-mobile" type="tel" required pattern="[0-9]{10}" placeholder="१० अंकी मोबाईल नंबर" class="liquid-input w-full rounded-2xl px-4 py-3 text-sm text-slate-900" />
+          <label for="auth-mobile" class="block text-xs font-semibold text-slate-700 mb-1 ml-1">मोबाईल नंबर</label>
+          <input id="auth-mobile" type="tel" required pattern="[0-9]{10}" placeholder="१० अंकी मोबाईल नंबर" class="liquid-input w-full rounded-2xl px-4 py-2.5 text-sm text-slate-900" />
         </div>
         <div>
-          <label for="auth-pin" class="block text-xs font-semibold text-slate-700 mb-1.5 ml-1">४ ते ६ अंकी PIN (नवीन किंवा जुना)</label>
-          <input id="auth-pin" type="password" inputmode="numeric" required minlength="4" maxlength="6" placeholder="••••" class="liquid-input w-full rounded-2xl px-4 py-3 text-sm text-slate-900 tracking-widest" />
+          <label for="auth-email" class="block text-xs font-semibold text-slate-700 mb-1 ml-1">Gmail पत्ता (सुरक्षा OTP साठी)</label>
+          <input id="auth-email" type="email" required placeholder="उदा. name@gmail.com" class="liquid-input w-full rounded-2xl px-4 py-2.5 text-sm text-slate-900" />
         </div>
-        <button id="btn-auth-submit" type="submit" class="liquid-btn-primary w-full py-3.5 rounded-2xl text-white text-sm font-semibold mt-2">
-          लॉगिन / खाते सुरू करा
+        <div>
+          <label for="auth-pin" class="block text-xs font-semibold text-slate-700 mb-1 ml-1">४ ते ६ अंकी PIN (नवीन किंवा जुना)</label>
+          <input id="auth-pin" type="password" inputmode="numeric" required minlength="4" maxlength="6" placeholder="••••" class="liquid-input w-full rounded-2xl px-4 py-2.5 text-sm text-slate-900 tracking-widest" />
+        </div>
+        <div id="otp-box" class="hidden bg-indigo-50/80 border border-indigo-200 rounded-2xl p-3 space-y-2">
+          <div class="flex items-center justify-between">
+            <label for="auth-otp" class="text-xs font-bold text-indigo-800">६-अंकी सुरक्षा OTP टाका</label>
+            <button id="btn-resend-otp" type="button" class="text-[11px] font-semibold text-indigo-600 hover:underline">पुन्हा पाठवा</button>
+          </div>
+          <input id="auth-otp" type="text" inputmode="numeric" maxlength="6" placeholder="••••••" class="liquid-input w-full rounded-xl px-4 py-2.5 text-center text-base font-bold tracking-[0.35em] text-slate-900" />
+        </div>
+        <button id="btn-auth-submit" type="submit" class="liquid-btn-primary w-full py-3.5 rounded-2xl text-white text-sm font-semibold mt-1">
+          सुरक्षा OTP पाठवा
         </button>
       </form>
 
@@ -255,7 +279,7 @@
             <i data-lucide="help-circle" class="w-3.5 h-3.5"></i>
             अ‍ॅप कसे वापरावे?
           </button>
-          <span class="font-semibold text-slate-500"><span class="text-indigo-600">VISION ADX</span> • v3.1</span>
+          <span class="font-semibold text-slate-500"><span class="text-indigo-600">VISION ADX</span> • v3.2</span>
         </div>
         <div class="flex items-center justify-end gap-3 text-[11px] text-slate-500">
           <button type="button" class="btn-open-privacy hover:text-indigo-600 underline decoration-slate-300">Privacy Policy</button>
@@ -394,7 +418,12 @@
       <section id="panel-text" class="hidden space-y-4">
         <div class="liquid-glass rounded-[26px] p-4 sm:p-5 grid grid-cols-1 md:grid-cols-2 gap-4">
           <div class="space-y-1.5">
-            <label id="text-input-label" for="text-input" class="text-xs font-semibold text-slate-700 ml-1">Input (Unicode)</label>
+            <div class="flex items-center justify-between px-1">
+              <label id="text-input-label" for="text-input" class="text-xs font-semibold text-slate-700">Input (Unicode)</label>
+              <button id="btn-toggle-shree-kbd" type="button" class="text-xs font-semibold text-indigo-600 hover:text-indigo-800 inline-flex items-center gap-1">
+                <i data-lucide="keyboard" class="w-3.5 h-3.5"></i> SHREE कीबोर्ड
+              </button>
+            </div>
             <textarea id="text-input" rows="6" placeholder="येथे मराठी मजकूर टाका..." class="liquid-input w-full rounded-2xl p-3.5 text-sm font-devanagari text-slate-900"></textarea>
           </div>
           <div class="space-y-1.5">
@@ -403,6 +432,27 @@
               <button id="btn-copy-text" type="button" class="text-xs font-semibold text-indigo-600 hover:text-indigo-800">Copy</button>
             </div>
             <textarea id="text-output" rows="6" readonly class="liquid-input w-full rounded-2xl p-3.5 text-sm font-devanagari text-slate-800"></textarea>
+          </div>
+        </div>
+
+        <div id="shree-keyboard-card" class="liquid-glass rounded-[26px] p-4 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-2">
+              <i data-lucide="keyboard" class="w-4 h-4 text-indigo-600"></i>
+              <span class="text-xs sm:text-sm font-bold text-slate-900">ऑन-स्क्रीन SHREE-DEV7-0708 कीबोर्ड (Word Repair)</span>
+            </div>
+            <div class="flex items-center gap-1.5">
+              <button id="kbd-tab-matra" type="button" class="kbd-tab px-2.5 py-1 rounded-xl text-[11px] font-semibold bg-indigo-600 text-white">मात्रा व स्वर</button>
+              <button id="kbd-tab-vyanjan" type="button" class="kbd-tab px-2.5 py-1 rounded-xl text-[11px] font-semibold liquid-pill text-slate-700">व्यंजने</button>
+              <button id="kbd-tab-jod" type="button" class="kbd-tab px-2.5 py-1 rounded-xl text-[11px] font-semibold liquid-pill text-slate-700">जोडाक्षरे</button>
+            </div>
+          </div>
+          <p class="text-[11px] text-slate-500">मराठी अक्षरावर टॅप करा — सध्याच्या दिशेनुसार (SHREE-DEV7 किंवा Unicode) अचूक कोड इनपुट बॉक्समध्ये जोडला जाईल.</p>
+          <div id="shree-kbd-keys" class="grid grid-cols-6 sm:grid-cols-10 gap-1.5"></div>
+          <div class="flex items-center justify-end gap-2 pt-1">
+            <button id="kbd-space" type="button" class="px-4 py-2 rounded-xl liquid-pill text-xs font-semibold text-slate-700">Space</button>
+            <button id="kbd-backspace" type="button" class="px-3.5 py-2 rounded-xl bg-amber-50 text-amber-800 border border-amber-200 text-xs font-semibold">⌫ Backspace</button>
+            <button id="kbd-clear" type="button" class="px-3.5 py-2 rounded-xl bg-rose-50 text-rose-700 border border-rose-200 text-xs font-semibold">Clear</button>
           </div>
         </div>
       </section>
@@ -424,8 +474,8 @@
     // =========================================================================
     // 0. CLOUD & AUTO-UPDATE CONFIG
     // =========================================================================
-    const APP_VERSION = "3.1.0";
-    const API_URL = "https://script.google.com/macros/s/AKfycbzCdvQqv5G-ZM_MZMhf0h7KA-f3XU-OcMlZ1jMe0aHCGui__TQu7JePy1rJg4XMvv2X/exec";
+    const APP_VERSION = "3.2.0";
+    const API_URL = "https://visionadx.rohanborsa6600.workers.dev";
     const IS_DEMO_MODE = API_URL.includes("PASTE_YOUR");
 
     // =========================================================================
@@ -567,7 +617,7 @@
         "ष्ट": "ï²", "ष्ठ": "ð²", "स्त्र": "ó", "त्र्य": "Í"
       };
 
-      const C_DEV = "[क-हक़-य़ळ]";
+      const C_DEV = "[क-हक़-य़ळ]";
       const U2S_SYLLABLE_RE = new RegExp(
         `(\u0930\u094D)?((?:${C_DEV}\u093C?\u094D)*${C_DEV}\u093C?)([ािीुूृेैोौॉॅ])?([ंःँ])?`,
         "g"
@@ -662,7 +712,7 @@
         }
 
         s = s.replace(/्ा/g, "").replace(/््/g, "्");
-        const C = "[क-हक़-य़ळ]";
+        const C = "[क-हक़-य़ळ]";
         const reShortI = new RegExp(`([\uE001\uE002])((?:${C}्)*${C})`, "g");
         s = s.replace(reShortI, (_, marker, cluster) => cluster + (marker === "\uE002" ? "िं" : "ि"));
         s = s.replace(/\uE001/g, "ि").replace(/\uE002/g, "िं");
@@ -1292,7 +1342,7 @@
         }
         return true;
       } catch (err) {
-        reasonEl.textContent = `सर्व्हर कनेक्शन त्रुटी: ${err.message || "Blocked"} (Apps Script मध्ये 'Who has access: Anyone' तपासा.)`;
+        reasonEl.textContent = "सर्व्हरशी संपर्क होऊ शकला नाही. कृपया तुमचे इंटरनेट तपासा आणि पुन्हा प्रयत्न करा.";
         document.getElementById("offline-gate").classList.remove("hidden");
         if (location.protocol === "about:" || location.protocol === "blob:" || !location.hostname || location.hostname === "localhost") {
           document.getElementById("btn-demo-bypass").classList.remove("hidden");
@@ -1303,19 +1353,19 @@
 
     function saveSession(user, pinHash) {
       try {
-        localStorage.setItem("shreeuni_session", JSON.stringify({ user, pinHash }));
+        localStorage.setItem("shreeuni_session_v32", JSON.stringify({ user, pinHash }));
       } catch {}
     }
 
     function loadSession() {
       try {
-        const raw = localStorage.getItem("shreeuni_session");
+        const raw = localStorage.getItem("shreeuni_session_v32");
         return raw ? JSON.parse(raw) : null;
       } catch { return null; }
     }
 
     function clearSession() {
-      try { localStorage.removeItem("shreeuni_session"); } catch {}
+      try { localStorage.removeItem("shreeuni_session_v32"); } catch {}
     }
 
     function enterApp(user, pinHash) {
@@ -1638,16 +1688,39 @@
       try { localStorage.setItem("shreeuni_seen_guide", "1"); } catch {}
     }
 
-    function getSingleDeviceToken() {
+    let cachedHardwareDeviceId = "";
+    async function getHardwareDeviceId() {
+      if (cachedHardwareDeviceId) return cachedHardwareDeviceId;
       try {
-        let tok = localStorage.getItem("adx_device_token_v3");
-        if (!tok) {
-          tok = "ADX-" + Math.random().toString(36).substring(2, 6).toUpperCase() + "-" + Date.now().toString(36).slice(-4).toUpperCase();
-          localStorage.setItem("adx_device_token_v3", tok);
+        const cap = window.Capacitor && window.Capacitor.Plugins;
+        if (cap && cap.Device && typeof cap.Device.getId === "function") {
+          const info = await cap.Device.getId();
+          if (info && info.identifier) {
+            cachedHardwareDeviceId = "HW-" + String(info.identifier).toUpperCase();
+            return cachedHardwareDeviceId;
+          }
         }
-        return tok;
+      } catch {}
+      try {
+        const fpRaw = [
+          navigator.userAgent || "",
+          navigator.platform || "",
+          navigator.language || "",
+          String(screen.width || 0) + "x" + String(screen.height || 0) + "x" + String(screen.colorDepth || 0),
+          String(navigator.hardwareConcurrency || 0),
+          String(navigator.deviceMemory || 0),
+          Intl.DateTimeFormat().resolvedOptions().timeZone || ""
+        ].join("|");
+        const fpHash = (await sha256Hex(fpRaw)).slice(0, 12).toUpperCase();
+        let saved = localStorage.getItem("adx_hw_device_v32");
+        if (!saved) {
+          saved = "HWFP-" + fpHash;
+          localStorage.setItem("adx_hw_device_v32", saved);
+        }
+        cachedHardwareDeviceId = saved;
+        return cachedHardwareDeviceId;
       } catch {
-        return "ADX-WEB-SESSION";
+        return "HWFP-FALLBACK";
       }
     }
 
@@ -1680,11 +1753,11 @@
         const titleEl = document.getElementById("legal-modal-title");
         const bodyEl = document.getElementById("legal-modal-body");
         if (type === "privacy") {
-          titleEl.textContent = "Privacy Policy • VISION ADX";
-          bodyEl.innerHTML = "<p><strong>मराठी DOCX कन्व्हर्टर (v3.1)</strong> फक्त लॉगिनसाठी तुमचे नाव व मोबाईल नंबर आणि तुम्ही कन्व्हर्ट केलेल्या .docx फाईल्स तुमची <strong>My Files</strong> हिस्ट्री दाखवण्यासाठी सुरक्षित ठेवतो.</p><p>तुमचा वैयक्तिक डेटा किंवा दस्तऐवज कोणत्याही तृतीय पक्षाशी शेअर केले जात नाहीत. अधिक माहिती किंवा डेटा हटवण्यासाठी संपर्क: <strong>borsa6600@gmail.com</strong>.</p>";
+          titleEl.textContent = "Privacy Policy & Data Security • VISION ADX";
+          bodyEl.innerHTML = "<p><strong>१. स्थानिक कन्व्हर्शन:</strong> तुमच्या .docx फाईल्सचे रूपांतरण थेट तुमच्याच फोनवर होते.</p><p><strong>२. 256-bit सुरक्षित क्लाउड सिंक:</strong> तुमची <strong>My Files</strong> हिस्ट्री सुरक्षित ठेवण्यासाठी आणि पुन्हा डाउनलोड करता यावे म्हणून फाईल्स HTTPS व 256-bit सुरक्षित क्लाउड स्टोरेजमध्ये फक्त तुमच्या खात्याशी जोडून जतन केल्या जातात. तुमचा PIN नेहमी SHA-256 एन्क्रिप्टेड असतो.</p><p><strong>३. शून्य शेअरिंग व डेटा हटवणे:</strong> तुमचे दस्तऐवज कोणत्याही तृतीय पक्षाशी शेअर केले जात नाहीत. तुमचा डेटा कायमचा हटवण्यासाठी संपर्क: <strong>borsa6600@gmail.com</strong>.</p>";
         } else {
           titleEl.textContent = "Terms of Service • VISION ADX";
-          bodyEl.innerHTML = "<p>हे अ‍ॅप केवळ कायदेशीर Unicode ↔ SHREE-DEV7-0708 दस्तऐवज रूपांतरणासाठी आहे. तुमच्या सर्व दस्तऐवजांचा पूर्ण हक्क तुमचाच राहतो.</p><p>अ‍ॅपचा गैरवापर आढळल्यास खाते बंद करण्याचा अधिकार Admin कडे राखीव आहे. संपर्क: <strong>borsa6600@gmail.com</strong>.</p>";
+          bodyEl.innerHTML = "<p>हे अ‍ॅप केवळ कायदेशीर Unicode ↔ SHREE-DEV7-0708 दस्तऐवज रूपांतरणासाठी आहे. तुमच्या सर्व दस्तऐवजांचा पूर्ण मालकी हक्क तुमचाच राहतो.</p><p>खात्याच्या सुरक्षेसाठी सिंगल-डिव्हाइस लॉक व नियमित सिक्युरिटी अपडेट्स लागू आहेत. अ‍ॅपचा गैरवापर किंवा अनधिकृत प्रवेश आढळल्यास खाते बंद करण्याचा अधिकार Admin कडे राखीव आहे. संपर्क: <strong>borsa6600@gmail.com</strong>.</p>";
         }
         document.getElementById("legal-modal").classList.remove("hidden");
         lucide.createIcons();
@@ -1713,6 +1786,44 @@
         document.getElementById("demo-banner").classList.remove("hidden");
       });
 
+      let otpSentStage = false;
+
+      async function requestOtp(mobile, email) {
+        if (IS_DEMO_MODE || localPreviewBypass) {
+          otpSentStage = true;
+          document.getElementById("otp-box").classList.remove("hidden");
+          document.getElementById("btn-auth-submit").textContent = "OTP तपासा आणि लॉगिन करा";
+          showToast("Demo Mode OTP: 123456", "success");
+          return;
+        }
+        const btn = document.getElementById("btn-auth-submit");
+        btn.disabled = true;
+        btn.textContent = "OTP पाठवत आहे...";
+        try {
+          const res = await fetch(API_URL, {
+            method: "POST",
+            body: JSON.stringify({ action: "send_otp", mobile, email })
+          });
+          const data = await res.json();
+          if (!data.ok) throw new Error(data.error);
+          otpSentStage = true;
+          document.getElementById("otp-box").classList.remove("hidden");
+          document.getElementById("auth-otp").focus();
+          showToast(data.message || "तुमच्या Email वर ६-अंकी OTP पाठवला आहे!", "success");
+        } catch (err) {
+          showToast(err.message || "OTP पाठवताना अडचण आली", "error");
+        } finally {
+          btn.disabled = false;
+          btn.textContent = otpSentStage ? "OTP तपासा आणि लॉगिन करा" : "सुरक्षा OTP पाठवा";
+        }
+      }
+
+      document.getElementById("btn-resend-otp").addEventListener("click", () => {
+        const mobile = document.getElementById("auth-mobile").value.trim();
+        const email = document.getElementById("auth-email").value.trim();
+        requestOtp(mobile, email);
+      });
+
       document.getElementById("auth-form").addEventListener("submit", async (e) => {
         e.preventDefault();
         const online = await checkOnlineGate();
@@ -1720,14 +1831,31 @@
 
         const name = document.getElementById("auth-name").value.trim();
         const mobile = document.getElementById("auth-mobile").value.trim();
+        const email = document.getElementById("auth-email").value.trim();
         const pin = document.getElementById("auth-pin").value.trim();
         if (!/^[6-9]\d{9}$/.test(mobile) || /^(\d)\1{9}$/.test(mobile)) {
           showToast("कृपया वैध १०-अंकी मोबाईल नंबर टाका.", "error");
           return;
         }
+        if (!email || !email.includes("@")) {
+          showToast("कृपया वैध ईमेल पत्ता टाका.", "error");
+          return;
+        }
+
+        if (!otpSentStage) {
+          await requestOtp(mobile, email);
+          return;
+        }
+
+        const otp = document.getElementById("auth-otp").value.trim();
+        if (!/^\d{6}$/.test(otp)) {
+          showToast("कृपया ६-अंकी OTP टाका.", "error");
+          return;
+        }
         const pinHash = await sha256Hex(pin);
 
         if (IS_DEMO_MODE || localPreviewBypass) {
+          if (otp !== "123456") { showToast("Demo साठी 123456 टाका.", "error"); return; }
           const user = { user_id: "U1001", name, mobile, status: "Active" };
           saveSession(user, pinHash);
           enterApp(user, pinHash);
@@ -1736,14 +1864,15 @@
 
         const btn = document.getElementById("btn-auth-submit");
         btn.disabled = true;
-        btn.textContent = "तपासत आहे...";
+        btn.textContent = "OTP तपासत आहे...";
         try {
           const res = await fetch(API_URL, {
             method: "POST",
             body: JSON.stringify({
-              action: "register_or_login",
-              name, mobile, pin_hash: pinHash,
-              device_id: getSingleDeviceToken(),
+              action: "verify_otp",
+              name, mobile, email, otp,
+              pin_hash: pinHash,
+              device_id: await getHardwareDeviceId(),
               single_device_lock: true,
               app_version: APP_VERSION
             })
@@ -1753,10 +1882,10 @@
           saveSession(data.user, pinHash);
           enterApp(data.user, pinHash);
         } catch (err) {
-          showToast(err.message || "Login failed", "error");
+          showToast(err.message || "OTP पडताळणी अपयशी", "error");
         } finally {
           btn.disabled = false;
-          btn.textContent = "लॉगिन / खाते सुरू करा";
+          btn.textContent = "OTP तपासा आणि लॉगिन करा";
         }
       });
 
@@ -1790,6 +1919,107 @@
       dz.addEventListener("drop", async (e) => { e.preventDefault(); dz.classList.remove("drop-active"); for (const f of Array.from(e.dataTransfer.files || [])) { await handleDocxUploadAndConvert(f); } });
 
       document.getElementById("text-input").addEventListener("input", runLiveText);
+
+      // On-Screen SHREE-DEV7-0708 Virtual Keyboard for Mobile Word Repair
+      const KBD_SETS = {
+        matra: [
+          ["अ", "A"], ["आ", "Am"], ["इ", "B"], ["ई", "B©"], ["उ", "C"], ["ऊ", "D$"],
+          ["ए", "E"], ["ऐ", "Eo"], ["ओ", "Amo"], ["औ", "Am¡"], ["ऑ", "Am°"], ["ॲ", "A°"],
+          ["ा", "m"], ["ि", "{"], ["ी", "r"], ["ु", "w"], ["ू", "y"], ["ृ", "¥"],
+          ["े", "o"], ["ै", "¡"], ["ो", "mo"], ["ौ", "m¡"], ["ं", "§"], ["र् (रफार)", "©"],
+          ["् (हलंत)", "²"], ["ः", "…"], ["ँ", "±"], ["।", "&"], ["॥", "&&"], ["ॉ", "m°"]
+        ],
+        vyanjan: [
+          ["क", "H$"], ["ख", "I"], ["ग", "J"], ["घ", "K"], ["च", "M"], ["छ", "N>"],
+          ["ज", "O"], ["झ", "P"], ["ट", "Q>"], ["ठ", "R>"], ["ड", "S>"], ["ढ", "T>"],
+          ["ण", "U"], ["त", "V"], ["थ", "W"], ["द", "X"], ["ध", "Y"], ["न", "Z"],
+          ["प", "n"], ["फ", "\$"], ["ब", "~"], ["भ", "^"], ["म", "_"], ["य", "¶"],
+          ["र", "a"], ["ल", "b"], ["व", "d"], ["श", "e"], ["ष", "f"], ["स", "g"],
+          ["ह", "h"], ["ळ", "i"], ["क्ष", "j"], ["ज्ञ", "k"], ["त्र", "Ì"], ["श्र", "l"]
+        ],
+        jod: [
+          ["प्र", "à"], ["क्र", "H«$"], ["ग्र", "J«"], ["द्र", "Ð"], ["द्य", "Ú"], ["द्व", "Û"],
+          ["द्द", "Ô"], ["द्ध", "Õ"], ["क्त", "º$"], ["त्त", "Îm"], ["न्न", "Þm"], ["ष्ट", "ï>"],
+          ["ष्ठ", "ð>"], ["ष्ट्र", "ï>´"], ["श्व", "œ"], ["श्च", "ü"], ["रु", "é"], ["रू", "ê"],
+          ["हृ", "ö"], ["दृ", "Ñ"], ["र्‍", "è"], ["्र", "«"], ["्य", "ç"], ["्व", "‰"]
+        ]
+      };
+
+      let activeKbdTab = "matra";
+      const renderShreeKeyboard = () => {
+        const grid = document.getElementById("shree-kbd-keys");
+        if (!grid) return;
+        const keys = KBD_SETS[activeKbdTab] || KBD_SETS.matra;
+        grid.innerHTML = keys.map(([label, shreeCode]) => `
+          <button type="button" data-uni="${escapeHtml(label.split(' ')[0])}" data-shree="${escapeHtml(shreeCode)}"
+            class="shree-key py-2 px-1 rounded-xl bg-white/80 hover:bg-indigo-50 active:scale-95 border border-white text-center shadow-sm transition">
+            <div class="text-sm font-bold text-slate-900 font-devanagari leading-tight">${escapeHtml(label.split(' ')[0])}</div>
+            <div class="text-[10px] text-indigo-600 font-mono truncate">${escapeHtml(shreeCode)}</div>
+          </button>
+        `).join("");
+
+        grid.querySelectorAll(".shree-key").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const ta = document.getElementById("text-input");
+            const insertVal = state.direction === "s2u" ? btn.dataset.shree : btn.dataset.uni;
+            const start = ta.selectionStart ?? ta.value.length;
+            const end = ta.selectionEnd ?? ta.value.length;
+            ta.value = ta.value.slice(0, start) + insertVal + ta.value.slice(end);
+            const pos = start + insertVal.length;
+            ta.setSelectionRange(pos, pos);
+            ta.focus();
+            runLiveText();
+          });
+        });
+      };
+
+      const switchKbdTab = (tabName) => {
+        activeKbdTab = tabName;
+        ["matra", "vyanjan", "jod"].forEach((t) => {
+          const b = document.getElementById(`kbd-tab-${t}`);
+          if (!b) return;
+          b.className = t === tabName
+            ? "kbd-tab px-2.5 py-1 rounded-xl text-[11px] font-semibold bg-indigo-600 text-white"
+            : "kbd-tab px-2.5 py-1 rounded-xl text-[11px] font-semibold liquid-pill text-slate-700";
+        });
+        renderShreeKeyboard();
+      };
+
+      document.getElementById("kbd-tab-matra")?.addEventListener("click", () => switchKbdTab("matra"));
+      document.getElementById("kbd-tab-vyanjan")?.addEventListener("click", () => switchKbdTab("vyanjan"));
+      document.getElementById("kbd-tab-jod")?.addEventListener("click", () => switchKbdTab("jod"));
+      document.getElementById("btn-toggle-shree-kbd")?.addEventListener("click", () => {
+        document.getElementById("shree-keyboard-card")?.classList.toggle("hidden");
+      });
+      document.getElementById("kbd-space")?.addEventListener("click", () => {
+        const ta = document.getElementById("text-input");
+        const start = ta.selectionStart ?? ta.value.length;
+        ta.value = ta.value.slice(0, start) + " " + ta.value.slice(ta.selectionEnd ?? start);
+        ta.setSelectionRange(start + 1, start + 1);
+        ta.focus();
+        runLiveText();
+      });
+      document.getElementById("kbd-backspace")?.addEventListener("click", () => {
+        const ta = document.getElementById("text-input");
+        const start = ta.selectionStart ?? ta.value.length;
+        const end = ta.selectionEnd ?? ta.value.length;
+        if (start !== end) {
+          ta.value = ta.value.slice(0, start) + ta.value.slice(end);
+          ta.setSelectionRange(start, start);
+        } else if (start > 0) {
+          ta.value = ta.value.slice(0, start - 1) + ta.value.slice(start);
+          ta.setSelectionRange(start - 1, start - 1);
+        }
+        ta.focus();
+        runLiveText();
+      });
+      document.getElementById("kbd-clear")?.addEventListener("click", () => {
+        const ta = document.getElementById("text-input");
+        ta.value = "";
+        ta.focus();
+        runLiveText();
+      });
+      renderShreeKeyboard();
       document.getElementById("btn-copy-text").addEventListener("click", async () => {
         const out = document.getElementById("text-output");
         if (!out.value) return;
@@ -1837,7 +2067,7 @@
                   action: "report_word",
                   wrong_word: wrong,
                   right_word: right,
-                  device_id: getSingleDeviceToken(),
+                  device_id: await getHardwareDeviceId(),
                   user_id: state.user ? state.user.user_id : "guest"
                 })
               });

@@ -606,7 +606,7 @@
         "ष्ट": "ï²", "ष्ठ": "ð²", "स्त्र": "ó", "त्र्य": "Í"
       };
 
-      const C_DEV = "[क-हक़-य़ळ]";
+      const C_DEV = "[क-हक़-य़ळ]";
       const U2S_SYLLABLE_RE = new RegExp(
         `(\u0930\u094D)?((?:${C_DEV}\u093C?\u094D)*${C_DEV}\u093C?)([ािीुूृेैोौॉॅ])?([ंःँ])?`,
         "g"
@@ -701,7 +701,7 @@
         }
 
         s = s.replace(/्ा/g, "").replace(/््/g, "्");
-        const C = "[क-हक़-य़ळ]";
+        const C = "[क-हक़-य़ळ]";
         const reShortI = new RegExp(`([\uE001\uE002])((?:${C}्)*${C})`, "g");
         s = s.replace(reShortI, (_, marker, cluster) => cluster + (marker === "\uE002" ? "िं" : "ि"));
         s = s.replace(/\uE001/g, "ि").replace(/\uE002/g, "िं");
@@ -1245,6 +1245,9 @@
 
       if (cap && cap.Filesystem && blob) {
         try {
+          if (typeof cap.Filesystem.requestPermissions === "function") {
+            try { await cap.Filesystem.requestPermissions(); } catch {}
+          }
           const b64 = await blobToBase64(blob);
           const tRead = Math.max(0.05, (performance.now() - t0) / 1000);
           const readKbps = Math.max(1, Math.round(sizeKb / tRead));
@@ -1265,11 +1268,12 @@
           setTimeout(() => setDownloadProgress(false), 3200);
           return res;
         } catch (err) {
-          showToast("Save Error: " + (err && err.message ? err.message : "Permission"), "error");
+          // Android 11+ Scoped Storage fallback: save to CACHE & open Share/Save dialog
           if (cap.Share) {
             await shareDocxFile(blob, filename);
             return;
           }
+          showToast("Save Error: " + (err && err.message ? err.message : "Permission"), "error");
         }
       }
 
@@ -1285,7 +1289,7 @@
         const avgKbps = Math.max(1, Math.round(sizeKb / totalSec));
         setDownloadProgress(true, 100, `Downloads मध्ये सेव्ह • ${avgKbps} KB/s`);
         showToast("फाईल Downloads मध्ये सेव्ह झाली!", "success");
-        setTimeout(() => { URL.revokeObjectURL(url); setDownloadProgress(false); }, 2000);
+        setTimeout(() => { URL.revokeObjectURL(url); setDownloadProgress(false); }, 15000);
       }
     }
 

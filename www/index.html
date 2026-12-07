@@ -103,26 +103,6 @@
     </div>
   </div>
 
-  <div id="update-modal" class="hidden fixed inset-0 z-50 bg-slate-900/45 backdrop-blur-md flex items-center justify-center p-4">
-    <div class="liquid-glass-strong rounded-[28px] max-w-sm w-full p-6 text-center space-y-4">
-      <div class="mx-auto w-14 h-14 rounded-2xl bg-indigo-500/15 text-indigo-600 border border-indigo-200/70 flex items-center justify-center shadow-inner">
-        <i data-lucide="sparkles" class="w-7 h-7"></i>
-      </div>
-      <h2 class="text-lg font-bold text-slate-900 tracking-tight">नवीन अपडेट उपलब्ध आहे</h2>
-      <p id="update-modal-desc" class="text-xs sm:text-sm text-slate-600 leading-relaxed">
-        अ‍ॅपची नवीन सुरक्षित आवृत्ती उपलब्ध झाली आहे. कृपया अपडेट करा.
-      </p>
-      <div class="flex flex-col gap-2 pt-1">
-        <button id="btn-apply-update" type="button" class="liquid-btn-primary w-full py-3 rounded-2xl text-white text-sm font-semibold">
-          आता अपडेट करा (Update Now)
-        </button>
-        <button id="btn-dismiss-update" type="button" class="w-full py-2.5 rounded-2xl liquid-pill text-slate-700 text-xs font-semibold">
-          नंतर करा
-        </button>
-      </div>
-    </div>
-  </div>
-
   <div id="guide-modal" class="hidden fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-md flex items-center justify-center p-4">
     <div class="liquid-glass-strong rounded-[28px] max-w-md w-full p-6 space-y-4 max-h-[90vh] overflow-y-auto">
       <div class="flex items-center justify-between">
@@ -444,13 +424,13 @@
 
       const V3_S2U_RULES = [
         ["A°m", "ऑ"], ["Am°", "ऑ"], ["Am±", "ऑं"], ["Am¡", "औ"], ["Am¢", "औं"],
-        ["Amo", "ओ"], ["Am|", "ओं"], ["Am}", "ओ\uE003"], ["Am]", "ों\uE003"], ["Am£", "औ\uE003"],
+        ["Amo", "ओ"], ["Am|", "ओं"], ["Am}", "ओ\uE003"], ["Am]", "ों\uE003"], ["Am£", "औ\uE003"], ["Am¤", "ौं\uE003"],
         ["Am", "आ"], ["A±", "अँ"], ["A°", "ॲ"], ["A", "अ"],
         ["B©", "ई"], ["Bª", "ईं"], ["B", "इ"],
         ["D$", "ऊ"], ["C", "उ"],
         ["E¡", "ऐ"], ["E¢", "ऐं"], ["Eo", "ऐ"], ["E|", "ऐं"], ["E°", "ॲ"], ["E", "ए"],
         ["G$", "ऋ"], ["G", "ऋ"], ["F$", "ऋ"], ["F", "ऋ"], ["D", "ऊ"],
-        ["H$ê$", "करू"], ["H$é", "करु"],
+        ["H$ê$", "करू"], ["H$é", "करु"], ["H$¥", "कृ"],
         ["H$", "क"], ["\\$", "फ"], ["’$", "फ"], ["º$", "क्त"], ["¸$", "क्क"], ["¹$", "क्व"],
         ["S>", "ड"], ["Q>", "ट"], ["R>", "ठ"], ["T>", "ढ"], ["N>", "छ"], ["L>", "ङ"], ["L", "ङ"],
         ["ï>", "ष्ट"], ["ð>", "ष्ठ"], ["Å>", "ट्ट"], ["Ç>", "ठ्ठ"], ["È>", "ड्ड"],
@@ -467,7 +447,7 @@
         ["ó", "स्त्र"], ["ø", "ह्य"], ["÷", "ह्म"], ["ö", "हृ"], ["ù", "ळ्"], ["ú", "क्ष्"],
         ["û", "श्ल"], ["ü", "श्च"], ["ý", "श्न"], ["œ", "श्व"], ["¼", "ख्र"], ["«", "्र"], ["´", "्र"],
         ["ç", "्य"], ["‰", "्व"],
-        ["I", "ख"], ["J", "ग"], ["K", "घ"], ["M", "च"], ["O", "ज"], ["P", "झ"],
+        ["I", "ख"], ["J", "ग"], ["K", "घ"], ["M", "च"], ["O", "ज"], ["P", "झ"], ["Ä", "ञ"],
         ["U", "ण"], ["V", "त"], ["W", "थ"], ["X", "द"], ["Y", "ध"], ["Z", "न"],
         ["n", "प"], ["~", "ब"], ["^", "भ"], ["_", "म"], ["‘", "म"],
         ["¶", "य"], ["`", "य"], ["a", "र"], ["b", "ल"], ["c", "ल"], ["d", "व"],
@@ -487,7 +467,6 @@
         ["H", "क"], ["\\", "फ"], ["’", "फ"], ["º", "क्त"], ["S", "ड"], ["Q", "ट"], ["R", "ठ"], ["T", "ढ"], ["N", "छ"], ["$", ""]
       ];
 
-      // --- Unicode -> SHREE-DEV7-0708 Tables (Fixed & Complete) ---
       const U2S_VOWELS = {
         "अ": "A", "आ": "Am", "इ": "B", "ई": "B©", "उ": "C", "ऊ": "D$",
         "ऋ": "G$", "ए": "E", "ऐ": "Eo", "ओ": "Amo", "औ": "Am¡",
@@ -567,7 +546,7 @@
         "ष्ट": "ï²", "ष्ठ": "ð²", "स्त्र": "ó", "त्र्य": "Í"
       };
 
-      const C_DEV = "[क-हक़-य़ळ]";
+      const C_DEV = "[क-हक़-य़ळ]";
       const U2S_SYLLABLE_RE = new RegExp(
         `(\u0930\u094D)?((?:${C_DEV}\u093C?\u094D)*${C_DEV}\u093C?)([ािीुूृेैोौॉॅ])?([ंःँ])?`,
         "g"
@@ -582,7 +561,6 @@
           return U2S_FULL_CONSONANTS[clean[0]] ?? clean[0];
         }
 
-        // Handle 3-part special conjuncts (e.g., स्त्र, त्र्य)
         if (clean.length === 3 && clean[0] === "स" && clean[1] === "त" && clean[2] === "र") return "ó";
         if (clean.length === 3 && clean[0] === "ष" && clean[1] === "ट" && clean[2] === "र") return "ï>´";
         if (clean.length === 3 && clean[0] === "त" && clean[1] === "र" && clean[2] === "य") return "Í";
@@ -593,12 +571,10 @@
           const isLast = i === clean.length - 1;
           if (!isLast && i + 1 < clean.length) {
             const pair = clean[i] + "\u094D" + clean[i + 1];
-            // If pair ends at the last consonant, use full conjunct
             if (i + 1 === clean.length - 1 && U2S_SPECIAL_CONJUNCTS[pair]) {
               out += U2S_SPECIAL_CONJUNCTS[pair];
               break;
             }
-            // If pair is followed by more consonants, use half conjunct if available
             if (i + 1 < clean.length - 1 && U2S_HALF_CONJUNCTS[pair]) {
               out += U2S_HALF_CONJUNCTS[pair];
               i += 2;
@@ -610,7 +586,6 @@
           if (isLast) {
             out += U2S_FULL_CONSONANTS[ch] ?? ch;
           } else if (i === clean.length - 2 && clean[i + 1] === "र") {
-            // C + र (rakar): e.g. क्र, ग्र, भ्र
             const base = U2S_FULL_CONSONANTS[ch] ?? ch;
             if (base.endsWith("$")) {
               out += base.slice(0, -1) + "«$";
@@ -662,12 +637,12 @@
         }
 
         s = s.replace(/्ा/g, "").replace(/््/g, "्");
-        const C = "[क-हक़-य़ळ]";
-        const reShortI = new RegExp(`([\uE001\uE002])((?:${C}्)*${C})`, "g");
+        const C = "[क-हक़-य़ळ]";
+        const reShortI = new RegExp(`([\uE001\uE002])((?:${C}\u093C?्)*${C}\u093C?)`, "g");
         s = s.replace(reShortI, (_, marker, cluster) => cluster + (marker === "\uE002" ? "िं" : "ि"));
         s = s.replace(/\uE001/g, "ि").replace(/\uE002/g, "िं");
 
-        const reReph = new RegExp(`((?:${C}्)*${C}[़ािीुूृेैोौॉॅँं]*)\uE003`, "g");
+        const reReph = new RegExp(`((?:${C}\u093C?्)*${C}\u093C?[़ािीुूृेैोौॉॅँं]*)\uE003`, "g");
         s = s.replace(reReph, "र्$1");
         s = s.replace(/([अ-औऋ][ँं]*)\uE003/g, "र्$1");
         s = s.replace(/\uE003/g, "र्");
@@ -1269,27 +1244,7 @@
         if (!data.ok) throw new Error(data.error || "Server offline");
         document.getElementById("offline-gate").classList.add("hidden");
 
-        // Auto-Update Check if server returns latest_version / min_version
-        if (data.latest_version && compareSemVer(data.latest_version, APP_VERSION) > 0) {
-          const isForced = data.min_version && compareSemVer(data.min_version, APP_VERSION) > 0;
-          const modal = document.getElementById("update-modal");
-          const desc = document.getElementById("update-modal-desc");
-          const dismissBtn = document.getElementById("btn-dismiss-update");
-          const applyBtn = document.getElementById("btn-apply-update");
-          desc.textContent = isForced
-            ? `तुमची आवृत्ती (${APP_VERSION}) जुनी आहे. सुरक्षित वापरासाठी आवृत्ती ${data.latest_version} अपडेट करणे आवश्यक आहे.`
-            : `नवीन आवृत्ती ${data.latest_version} उपलब्ध आहे. उत्तम गती व सुरक्षेसाठी अपडेट करा.`;
-          dismissBtn.classList.toggle("hidden", Boolean(isForced));
-          applyBtn.onclick = () => {
-            if (data.update_url) {
-              window.location.href = data.update_url;
-            } else {
-              window.location.reload(true);
-            }
-          };
-          modal.classList.remove("hidden");
-          lucide.createIcons();
-        }
+
         return true;
       } catch (err) {
         reasonEl.textContent = `सर्व्हर कनेक्शन त्रुटी: ${err.message || "Blocked"} (Apps Script मध्ये 'Who has access: Anyone' तपासा.)`;
@@ -1666,10 +1621,6 @@
       lucide.createIcons();
       await checkOnlineGate();
       syncRemoteJodaksharPatch();
-
-      document.getElementById("btn-dismiss-update").addEventListener("click", () => {
-        document.getElementById("update-modal").classList.add("hidden");
-      });
 
       document.getElementById("btn-open-guide-auth").addEventListener("click", openGuideModal);
       document.getElementById("btn-open-guide-app").addEventListener("click", openGuideModal);

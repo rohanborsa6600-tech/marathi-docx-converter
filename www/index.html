@@ -244,7 +244,7 @@
         </div>
       </div>
 
-      <form id="auth-form" class="space-y-3.5">
+      <form id="auth-form" onsubmit="return false;" class="space-y-3.5">
         <div>
           <label for="auth-name" class="block text-xs font-semibold text-slate-700 mb-1 ml-1">तुमचे पूर्ण नाव</label>
           <input id="auth-name" type="text" required placeholder="उदा. राहुल पाटील" class="liquid-input w-full rounded-2xl px-4 py-2.5 text-sm text-slate-900" />
@@ -268,7 +268,7 @@
           </div>
           <input id="auth-otp" type="text" inputmode="numeric" maxlength="6" placeholder="••••••" class="liquid-input w-full rounded-xl px-4 py-2.5 text-center text-base font-bold tracking-[0.35em] text-slate-900" />
         </div>
-        <button id="btn-auth-submit" type="submit" class="liquid-btn-primary w-full py-3.5 rounded-2xl text-white text-sm font-semibold mt-1">
+        <button id="btn-auth-submit" type="button" class="liquid-btn-primary w-full py-3.5 rounded-2xl text-white text-sm font-semibold mt-1">
           सुरक्षा OTP पाठवा
         </button>
       </form>
@@ -1338,7 +1338,7 @@
             }
           };
           modal.classList.remove("hidden");
-          lucide.createIcons();
+          if (window.lucide) lucide.createIcons();
         }
         return true;
       } catch (err) {
@@ -1680,7 +1680,7 @@
 
     function openGuideModal() {
       document.getElementById("guide-modal").classList.remove("hidden");
-      lucide.createIcons();
+      if (window.lucide) lucide.createIcons();
     }
 
     function closeGuideModal() {
@@ -1736,8 +1736,8 @@
     }
 
     async function initApp() {
-      lucide.createIcons();
-      await checkOnlineGate();
+      if (window.lucide) lucide.createIcons();
+      checkOnlineGate();
       syncRemoteJodaksharPatch();
 
       document.getElementById("btn-dismiss-update").addEventListener("click", () => {
@@ -1760,7 +1760,7 @@
           bodyEl.innerHTML = "<p>हे अ‍ॅप केवळ कायदेशीर Unicode ↔ SHREE-DEV7-0708 दस्तऐवज रूपांतरणासाठी आहे. तुमच्या सर्व दस्तऐवजांचा पूर्ण मालकी हक्क तुमचाच राहतो.</p><p>खात्याच्या सुरक्षेसाठी सिंगल-डिव्हाइस लॉक व नियमित सिक्युरिटी अपडेट्स लागू आहेत. अ‍ॅपचा गैरवापर किंवा अनधिकृत प्रवेश आढळल्यास खाते बंद करण्याचा अधिकार Admin कडे राखीव आहे. संपर्क: <strong>borsa6600@gmail.com</strong>.</p>";
         }
         document.getElementById("legal-modal").classList.remove("hidden");
-        lucide.createIcons();
+        if (window.lucide) lucide.createIcons();
       };
       const closeLegal = () => document.getElementById("legal-modal").classList.add("hidden");
       document.querySelectorAll(".btn-open-privacy").forEach((b) => b.addEventListener("click", () => openLegal("privacy")));
@@ -1824,7 +1824,8 @@
         requestOtp(mobile, email);
       });
 
-      document.getElementById("auth-form").addEventListener("submit", async (e) => {
+      async function handleAuthSubmit(e) {
+        if (e) e.preventDefault();
         e.preventDefault();
         const online = await checkOnlineGate();
         if (!online) return;
@@ -1887,7 +1888,9 @@
           btn.disabled = false;
           btn.textContent = "OTP तपासा आणि लॉगिन करा";
         }
-      });
+      }
+      document.getElementById("auth-form").addEventListener("submit", handleAuthSubmit);
+      document.getElementById("btn-auth-submit").addEventListener("click", handleAuthSubmit);
 
       document.getElementById("btn-logout").addEventListener("click", () => {
         clearSession();

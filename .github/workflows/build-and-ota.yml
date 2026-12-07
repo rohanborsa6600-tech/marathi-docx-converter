@@ -85,7 +85,8 @@ jobs:
           chmod +x gradlew
           ./gradlew assembleDebug
           echo "=== FIREBASE ANDROID SHA-1 (COPY TO FIREBASE CONSOLE) ==="
-          ./gradlew signingReport | grep -A 5 "Variant: debug"
+                  ./gradlew signingReport | grep -i -E "Variant:|SHA1:|SHA-256:"
+
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4

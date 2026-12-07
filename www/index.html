@@ -10,6 +10,8 @@
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
   <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+Devanagari:wght@400;500;600;700&display=swap" rel="stylesheet" />
@@ -74,6 +76,7 @@
       outline: none;
       box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.16);
     }
+    .hidden { display: none !important; }
     .drop-active {
       border-color: #4f46e5 !important;
       background: rgba(238, 242, 255, 0.8) !important;
@@ -81,7 +84,7 @@
   </style>
 </head>
 <body class="min-h-screen antialiased">
-  <div id="toast-container" class="fixed bottom-5 right-4 left-4 sm:left-auto z-50 flex flex-col gap-2 sm:max-w-sm"></div>
+  <div id="toast-container" class="pointer-events-none fixed bottom-5 right-4 left-4 sm:left-auto z-50 flex flex-col gap-2 sm:max-w-sm"></div>
 
   <div id="offline-gate" class="hidden fixed inset-0 z-40 bg-slate-900/35 backdrop-blur-md flex items-center justify-center p-4">
     <div class="liquid-glass-strong rounded-[28px] max-w-sm w-full p-6 text-center space-y-4">
@@ -123,10 +126,10 @@
       <div class="space-y-3 text-xs sm:text-sm text-slate-700">
         <div class="bg-white/60 border border-white/80 rounded-2xl p-3.5 space-y-1">
           <div class="font-bold text-indigo-700 flex items-center gap-1.5">
-            <span>1.</span> How to Sign In
+            <span>1.</span> One-Time Google Sign-In
           </div>
           <p class="text-xs text-slate-600 leading-relaxed">
-            Enter your <strong>Full Name, valid 10-digit Mobile Number, and 4 to 6-digit PIN</strong> to create your account. You can sign in anytime using the same number and PIN.
+            Tap <strong>Continue with Google</strong> once to sign in and link your device. You stay signed in automatically on future visits.
           </p>
         </div>
 
@@ -211,23 +214,20 @@
         <strong>Preview Mode:</strong> Demo mode is active. On the live server, all records sync automatically.
       </div>
 
-      <form id="auth-form" onsubmit="return false;" class="space-y-4">
-        <div>
-          <label for="auth-name" class="block text-xs font-semibold text-slate-700 mb-1.5 ml-1">Full Name</label>
-          <input id="auth-name" type="text" required placeholder="e.g. Rahul Patil" class="liquid-input w-full rounded-2xl px-4 py-3 text-sm text-slate-900" />
+      <div class="space-y-4">
+        <div class="bg-white/55 border border-white/80 rounded-2xl p-4 text-xs text-slate-600 leading-relaxed">
+          Sign in <strong>once</strong> with your Google account. Your existing plan and converted files stay synced securely to this device.
         </div>
-        <div>
-          <label for="auth-mobile" class="block text-xs font-semibold text-slate-700 mb-1.5 ml-1">Mobile Number</label>
-          <input id="auth-mobile" type="tel" required pattern="[0-9]{10}" placeholder="१० अंकी Mobile Number" class="liquid-input w-full rounded-2xl px-4 py-3 text-sm text-slate-900" />
-        </div>
-        <div>
-          <label for="auth-pin" class="block text-xs font-semibold text-slate-700 mb-1.5 ml-1">4 to 6-digit PIN (New or Existing)</label>
-          <input id="auth-pin" type="password" inputmode="numeric" required minlength="4" maxlength="6" placeholder="••••" class="liquid-input w-full rounded-2xl px-4 py-3 text-sm text-slate-900 tracking-widest" />
-        </div>
-        <button id="btn-auth-submit" type="button" class="liquid-btn-primary w-full py-3.5 rounded-2xl text-white text-sm font-semibold mt-2">
-          Sign In / Create Account
+        <button id="btn-google-signin" type="button" class="w-full py-3.5 px-4 rounded-2xl bg-white hover:bg-slate-50 active:scale-[0.99] transition border border-slate-200/90 shadow-md flex items-center justify-center gap-3 text-sm font-semibold text-slate-800">
+          <svg class="w-5 h-5 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+            <path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z"/>
+            <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24Z"/>
+            <path fill="#FBBC05" d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14Z"/>
+            <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96Z"/>
+          </svg>
+          <span id="btn-google-signin-text">Continue with Google</span>
         </button>
-      </form>
+      </div>
 
       <div class="pt-2 border-t border-slate-200/70 space-y-2">
         <div class="flex items-center justify-between text-xs">
@@ -1670,7 +1670,113 @@
       } catch {}
     }
 
+    const FIREBASE_CONFIG = {
+      apiKey: "AIzaSyCONEXcisMjbJyS8h-zq4x6FhRvSYPmZE8",
+      authDomain: "marathi-docx-converter-12933.firebaseapp.com",
+      projectId: "marathi-docx-converter-12933",
+      storageBucket: "marathi-docx-converter-12933.firebasestorage.app",
+      messagingSenderId: "143419325285",
+      appId: "1:143419325285:web:010729a47bffc9550b7f8c",
+      measurementId: "G-MQNE8DBS4Z"
+    };
+    let firebaseAuth = null;
+    try {
+      if (window.firebase && !firebase.apps.length) {
+        firebase.initializeApp(FIREBASE_CONFIG);
+      }
+      if (window.firebase) {
+        firebaseAuth = firebase.auth();
+        firebaseAuth.setPersistence(firebase.auth.Auth.Persistence.LOCAL).catch(() => {});
+      }
+    } catch (fbErr) { console.error("Firebase init error:", fbErr); }
+
+    async function completeGoogleBackendLogin(fbUser) {
+      if (!fbUser) return;
+      const btn = document.getElementById("btn-google-signin");
+      const btnTxt = document.getElementById("btn-google-signin-text");
+      if (btn) btn.disabled = true;
+      if (btnTxt) btnTxt.textContent = "Signing in...";
+      try {
+        const idToken = await fbUser.getIdToken();
+        const name = fbUser.displayName || (fbUser.email ? fbUser.email.split("@")[0] : "User");
+        const email = fbUser.email || "";
+        const uid = fbUser.uid;
+        if (IS_DEMO_MODE || localPreviewBypass) {
+          const user = { user_id: "U1001", name, email, firebase_uid: uid, status: "Active" };
+          saveSession(user, uid);
+          enterApp(user, uid);
+          return;
+        }
+        const res = await fetch(API_URL, {
+          method: "POST",
+          body: JSON.stringify({
+            action: "google_login",
+            id_token: idToken,
+            firebase_uid: uid,
+            email,
+            name,
+            device_id: getSingleDeviceToken(),
+            single_device_lock: true,
+            app_version: APP_VERSION
+          })
+        });
+        const data = await res.json();
+        if (!data.ok) throw new Error(data.error || "Google login failed");
+        saveSession(data.user, uid);
+        enterApp(data.user, uid);
+      } catch (err) {
+        showToast((err && err.message) || "Google login failed", "error");
+      } finally {
+        if (btn) btn.disabled = false;
+        if (btnTxt) btnTxt.textContent = "Continue with Google";
+      }
+    }
+
+    async function handleGoogleSignInClick() {
+      try {
+        const online = await checkOnlineGate();
+        if (!online) return;
+        if (IS_DEMO_MODE || localPreviewBypass) {
+          const user = { user_id: "U1001", name: "Demo User", email: "demo@example.com", firebase_uid: "demo-uid", status: "Active" };
+          saveSession(user, "demo-uid");
+          enterApp(user, "demo-uid");
+          return;
+        }
+        if (!firebaseAuth || !window.firebase) {
+          showToast("Google Sign-In SDK not loaded. Check internet connection.", "error");
+          return;
+        }
+        const provider = new firebase.auth.GoogleAuthProvider();
+        provider.setCustomParameters({ prompt: "select_account" });
+        const btn = document.getElementById("btn-google-signin");
+        const btnTxt = document.getElementById("btn-google-signin-text");
+        if (btn) btn.disabled = true;
+        if (btnTxt) btnTxt.textContent = "Opening Google...";
+        try {
+          const result = await firebaseAuth.signInWithPopup(provider);
+          if (result && result.user) {
+            await completeGoogleBackendLogin(result.user);
+          }
+        } catch (popErr) {
+          const code = popErr && popErr.code ? popErr.code : "";
+          if (code === "auth/popup-blocked" || code === "auth/operation-not-supported-in-this-environment") {
+            await firebaseAuth.signInWithRedirect(provider);
+            return;
+          }
+          if (code !== "auth/popup-closed-by-user" && code !== "auth/cancelled-popup-request") {
+            showToast((popErr && popErr.message) || "Google sign-in error", "error");
+          }
+        } finally {
+          if (btn) btn.disabled = false;
+          if (btnTxt) btnTxt.textContent = "Continue with Google";
+        }
+      } catch (outerErr) {
+        showToast((outerErr && outerErr.message) || "Sign-in error", "error");
+      }
+    }
+
     async function initApp() {
+      try {
       if (window.lucide) lucide.createIcons();
       checkOnlineGate();
       syncRemoteJodaksharPatch();
@@ -1685,7 +1791,7 @@
         const bodyEl = document.getElementById("legal-modal-body");
         if (type === "privacy") {
           titleEl.textContent = "Privacy Policy • VISION ADX";
-          bodyEl.innerHTML = "<p><strong>मराठी DOCX कन्व्हर्टर (v3.1)</strong> फक्त लॉगिनसाठी तुमचे नाव व Mobile Number आणि तुम्ही कन्व्हर्ट केलेल्या .docx फाईल्स तुमची <strong>My Files</strong> हिस्ट्री दाखवण्यासाठी सुरक्षित ठेवतो.</p><p>तुमचा वैयक्तिक डेटा किंवा दस्तऐवज कोणत्याही तृतीय पक्षाशी शेअर केले जात नाहीत. अधिक माहिती किंवा डेटा हटवण्यासाठी संपर्क: <strong>borsa6600@gmail.com</strong>.</p>";
+          bodyEl.innerHTML = "<p><strong>Marathi DOCX Converter (v3.1)</strong> stores only your Google account name, email for one-time sign-in, and your converted .docx files to display your <strong>My Files</strong> history.</p><p>Your personal data or documents are never shared with any third party. For more details or data deletion requests, contact: <strong>borsa6600@gmail.com</strong>.</p>";
         } else {
           titleEl.textContent = "Terms of Service • VISION ADX";
           bodyEl.innerHTML = "<p>This app is intended solely for lawful Unicode ↔ SHREE-DEV7-0708 document conversion. You retain full ownership of all your documents.</p><p>Admin reserves the right to suspend accounts in case of misuse. Contact: <strong>borsa6600@gmail.com</strong>.</p>";
@@ -1717,68 +1823,18 @@
         document.getElementById("demo-banner").classList.remove("hidden");
       });
 
-      async function handleAuthSubmit(e) {
-        if (e) e.preventDefault();
-        try {
-          const online = await checkOnlineGate();
-          if (!online) return;
+      document.getElementById("btn-google-signin").addEventListener("click", handleGoogleSignInClick);
 
-          const name = document.getElementById("auth-name").value.trim();
-          const mobile = document.getElementById("auth-mobile").value.trim();
-          const pin = document.getElementById("auth-pin").value.trim();
-          if (!name) {
-            showToast("कृपया Full Name टाका.", "error");
-            return;
-          }
-          if (!/^[6-9]\d{9}$/.test(mobile) || /^(\d)\1{9}$/.test(mobile)) {
-            showToast("कृपया वैध १०-अंकी Mobile Number टाका.", "error");
-            return;
-          }
-          if (!pin || pin.length < 4) {
-            showToast("Please enter a 4 to 6-digit PIN.", "error");
-            return;
-          }
-          const pinHash = await sha256Hex(pin);
-
-          if (IS_DEMO_MODE || localPreviewBypass) {
-            const user = { user_id: "U1001", name, mobile, status: "Active" };
-            saveSession(user, pinHash);
-            enterApp(user, pinHash);
-            return;
-          }
-
-          const btn = document.getElementById("btn-auth-submit");
-          btn.disabled = true;
-          btn.textContent = "Signing in...";
-          try {
-            const res = await fetch(API_URL, {
-              method: "POST",
-              body: JSON.stringify({
-                action: "register_or_login",
-                name, mobile, pin_hash: pinHash,
-                device_id: getSingleDeviceToken(),
-                single_device_lock: true,
-                app_version: APP_VERSION
-              })
-            });
-            const data = await res.json();
-            if (!data.ok) throw new Error(data.error);
-            saveSession(data.user, pinHash);
-            enterApp(data.user, pinHash);
-          } catch (err) {
-            showToast(err.message || "Login failed", "error");
-          } finally {
-            btn.disabled = false;
-            btn.textContent = "Sign In / Create Account";
-          }
-        } catch (outerErr) {
-          showToast(outerErr && outerErr.message ? outerErr.message : "Login error", "error");
-        }
+      if (firebaseAuth) {
+        firebaseAuth.getRedirectResult().then((res) => {
+          if (res && res.user) completeGoogleBackendLogin(res.user);
+        }).catch((err) => {
+          if (err && err.message) showToast(err.message, "error");
+        });
       }
-      document.getElementById("auth-form").addEventListener("submit", handleAuthSubmit);
-      document.getElementById("btn-auth-submit").addEventListener("click", handleAuthSubmit);
 
-      document.getElementById("btn-logout").addEventListener("click", () => {
+      document.getElementById("btn-logout").addEventListener("click", async () => {
+        try { if (firebaseAuth) await firebaseAuth.signOut(); } catch {}
         clearSession();
         state.user = null;
         document.getElementById("app-shell").classList.add("hidden");
@@ -1870,6 +1926,7 @@
           }
         });
       }
+      } catch (initErr) { console.error("initApp error:", initErr); }
     }
 
     if (document.readyState === "loading") {

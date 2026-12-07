@@ -221,7 +221,7 @@
     </div>
   </div>
 
-  <section id="auth-screen" class="min-h-screen flex items-center justify-center p-4">
+  <section id="auth-screen" class="hidden min-h-screen flex items-center justify-center p-4">
     <div class="liquid-glass-strong rounded-[30px] max-w-md w-full p-6 sm:p-7 space-y-6">
       <div class="flex items-center gap-3.5">
         <div class="w-12 h-12 rounded-2xl liquid-btn-primary text-white flex items-center justify-center shrink-0">
@@ -271,7 +271,7 @@
     </div>
   </section>
 
-  <div id="app-shell" class="hidden pb-10">
+  <div id="app-shell" class="pb-10">
     <header class="sticky top-0 z-30 px-3 sm:px-6 pt-3">
       <div class="max-w-4xl mx-auto liquid-glass rounded-[24px] px-4 py-2.5 flex flex-wrap items-center justify-between gap-2.5">
         <div class="flex items-center gap-2.5">
@@ -299,7 +299,7 @@
           <button id="btn-open-guide-app" type="button" title="Guide" class="p-2 rounded-2xl liquid-pill text-indigo-600 hover:bg-white/80 transition">
             <i data-lucide="help-circle" class="w-4 h-4"></i>
           </button>
-          <button id="btn-logout" type="button" title="Logout" class="p-2 rounded-2xl liquid-pill text-slate-600 hover:text-rose-600 transition">
+          <button id="btn-logout" type="button" title="Logout" style="display:none" class="p-2 rounded-2xl liquid-pill text-slate-600 hover:text-rose-600 transition">
             <i data-lucide="log-out" class="w-4 h-4"></i>
           </button>
         </div>
@@ -1411,12 +1411,12 @@
       state.pinHash = pinHash;
       document.getElementById("auth-screen").classList.add("hidden");
       document.getElementById("app-shell").classList.remove("hidden");
-      document.getElementById("header-user-name").textContent = `${user.name} (${user.user_id})`;
+      document.getElementById("header-user-name").textContent = user.name === "Guest" ? "Online • Ready" : `${user.name} (${user.user_id})`;
       updateDirectionUI();
       if (!IS_DEMO_MODE && !localPreviewBypass) {
         fetch(API_URL, {
           method: "POST",
-          body: JSON.stringify({ action: "heartbeat", user_id: user.user_id, pin_hash: pinHash, event: "app_open", app_version: APP_VERSION })
+          body: JSON.stringify({ action: "heartbeat", user_id: user.user_id, pin_hash: pinHash, device_id: cachedHardwareDeviceId || "", event: "app_open", app_version: APP_VERSION })
         }).catch(() => {});
       }
     }
@@ -1812,10 +1812,44 @@
         }
       } catch {}
 
-      const saved = loadSession();
-      if (saved && saved.user && saved.pinHash) {
-        enterApp(saved.user, saved.pinHash);
-      }
+      (async () => {
+        const devId = await getHardwareDeviceId();
+        const saved = loadSession();
+        if (saved && saved.user && saved.pinHash) {
+          enterApp(saved.user, saved.pinHash);
+          return;
+        }
+        const devPinHash = await sha256Hex(devId);
+        const digits = String(parseInt(devPinHash.slice(0, 8), 16)).padStart(9, "0").slice(0, 9);
+        const autoMobile = "9" + digits;
+        const autoName = "Device-" + devId.slice(-6);
+        const fallbackUser = { user_id: devId, name: autoName, mobile: autoMobile, status: "Active" };
+        enterApp(fallbackUser, devPinHash);
+
+        if (!IS_DEMO_MODE && !localPreviewBypass) {
+          try {
+            const res = await fetch(API_URL, {
+              method: "POST",
+              body: JSON.stringify({
+                action: "register_or_login",
+                name: autoName,
+                mobile: autoMobile,
+                pin_hash: devPinHash,
+                device_id: devId,
+                single_device_lock: true,
+                app_version: APP_VERSION
+              })
+            });
+            const data = await res.json();
+            if (data && data.ok && data.user) {
+              saveSession(data.user, devPinHash);
+              state.user = data.user;
+              state.pinHash = devPinHash;
+              document.getElementById("header-user-name").textContent = `${data.user.name} (${devId.slice(-6)})`;
+            }
+          } catch {}
+        }
+      })();
 
       document.getElementById("btn-retry-online").addEventListener("click", checkOnlineGate);
       document.getElementById("btn-demo-bypass").addEventListener("click", () => {

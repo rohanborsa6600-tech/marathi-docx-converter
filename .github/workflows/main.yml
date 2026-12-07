@@ -1,58 +1,77 @@
-name: Build Android APK v2.0
+name: Build Obfuscated OTA & Android APK
 
 on:
   push:
-    branches: [ main, master ]
+    branches: [main]
   workflow_dispatch:
 
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
 jobs:
-  build-apk:
+  build-ota:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: "22"
 
-      - name: Setup Java 17
-        uses: actions/setup-java@v4
+      - name: Install Obfuscator Locally
+        run: npm install --no-save javascript-obfuscator
+
+      - name: Obfuscate HTML & Generate version.json
+        run: |
+          mkdir -p dist dist/www
+          if [ -f "www/index.html" ]; then
+            cp www/index.html dist/index.html
+          elif [ -f "index.html" ]; then
+            cp index.html dist/index.html
+          else
+            echo "index.html not found!" && exit 1
+          fi
+          node -e '
+            const fs = require("fs");
+            const obf = require("javascript-obfuscator");
+            const openTag = String.fromCharCode(60) + "script>";
+            const closeTag = String.fromCharCode(60) + "/script>";
+            let html = fs.readFileSync("dist/index.html", "utf8");
+            const start = html.lastIndexOf(openTag);
+            const end = html.lastIndexOf(closeTag);
+            if (start !== -1 && end > start) {
+              const js = html.slice(start + openTag.length, end);
+              const res = obf.obfuscate(js, {
+                compact: true,
+                controlFlowFlattening: false,
+                stringArray: true,
+                stringArrayEncoding: ["base64"]
+              });
+              html = html.slice(0, start) + openTag + res.getObfuscatedCode() + closeTag + html.slice(end + closeTag.length);
+            }
+            fs.writeFileSync("dist/index.html", html);
+          '
+          SHA=$(sha256sum dist/index.html | awk '{print $1}')
+          echo "{\"version\":\"3.2.0\",\"sha256\":\"$SHA\"}" > dist/version.json
+          cp dist/index.html dist/www/index.html
+          cp dist/version.json dist/www/version.json
+
+      - uses: actions/upload-artifact@v4
         with:
-          distribution: 'temurin'
-          java-version: '17'
+          name: ota-dist
+          path: dist/
 
-      - name: Configure Capacitor v2 (Filesystem + Share + Auto-Update)
-        run: |
-          node -e "require('fs').writeFileSync('package.json', JSON.stringify({name:'marathi-docx-converter',version:'2.0.0',dependencies:{'@capacitor/android':'^6.1.2','@capacitor/core':'^6.1.2','@capacitor/filesystem':'^6.0.0','@capacitor/share':'^6.0.0'},devDependencies:{'@capacitor/cli':'^6.1.2'}}, null, 2))"
-          node -e "require('fs').writeFileSync('capacitor.config.json', JSON.stringify({appId:'com.marathi.shreeuni',appName:'Marathi DOCX Converter',webDir:'www',server:{url:'https://rohanborsa6600-tech.github.io/marathi-docx-converter/www/',cleartext:false,androidScheme:'https'}}, null, 2))"
-          npm install
-          npx cap add android
-          npx cap sync android
-
-      - name: Apply App Icon
-        if: hashFiles('assets/icon.png') != ''
-        run: |
-          sudo apt-get update && sudo apt-get install -y imagemagick
-          for dir in mipmap-mdpi mipmap-hdpi mipmap-xhdpi mipmap-xxhdpi mipmap-xxxhdpi; do
-            mkdir -p android/app/src/main/res/$dir
-          done
-          convert assets/icon.png -resize 48x48 android/app/src/main/res/mipmap-mdpi/ic_launcher.png
-          convert assets/icon.png -resize 72x72 android/app/src/main/res/mipmap-hdpi/ic_launcher.png
-          convert assets/icon.png -resize 96x96 android/app/src/main/res/mipmap-xhdpi/ic_launcher.png
-          convert assets/icon.png -resize 144x144 android/app/src/main/res/mipmap-xxhdpi/ic_launcher.png
-          convert assets/icon.png -resize 192x192 android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png
-          cp android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png android/app/src/main/res/mipmap-xxxhdpi/ic_launcher_round.png
-
-      - name: Build Debug APK
-        run: |
-          cd android
-          chmod +x gradlew
-          ./gradlew assembleDebug
-
-      - name: Upload APK Artifact
-        uses: actions/upload-artifact@v4
+      - uses: actions/upload-pages-artifact@v3
         with:
-          name: Marathi-DOCX-Converter-v2.0-APK
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          path: dist
+
+  deploy-pages:
+    needs: build-ota
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

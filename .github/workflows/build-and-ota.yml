@@ -1,4 +1,4 @@
-name: Build Obfuscated OTA & Android APK
+name: Build OTA & Android APK
 
 on:
   push:
@@ -19,10 +19,10 @@ jobs:
         with:
           node-version: "22"
 
-      - name: Install Obfuscator Locally
-        run: npm install --no-save javascript-obfuscator
+      - name: Install Safe Minifier
+        run: npm install --no-save terser
 
-      - name: Obfuscate HTML & Generate version.json
+      - name: Minify HTML & Generate version.json
         run: |
           mkdir -p dist dist/www
           if [ -f "www/index.html" ]; then
@@ -34,23 +34,22 @@ jobs:
           fi
           node -e '
             const fs = require("fs");
-            const obf = require("javascript-obfuscator");
-            const openTag = String.fromCharCode(60) + "script>";
-            const closeTag = String.fromCharCode(60) + "/script>";
-            let html = fs.readFileSync("dist/index.html", "utf8");
-            const start = html.lastIndexOf(openTag);
-            const end = html.lastIndexOf(closeTag);
-            if (start !== -1 && end > start) {
-              const js = html.slice(start + openTag.length, end);
-              const res = obf.obfuscate(js, {
-                compact: true,
-                controlFlowFlattening: false,
-                stringArray: true,
-                unicodeEscapeSequence: true
-              });
-              html = html.slice(0, start) + openTag + res.getObfuscatedCode() + closeTag + html.slice(end + closeTag.length);
-            }
-            fs.writeFileSync("dist/index.html", html);
+            const { minify } = require("terser");
+            (async () => {
+              const openTag = String.fromCharCode(60) + "script>";
+              const closeTag = String.fromCharCode(60) + "/script>";
+              let html = fs.readFileSync("dist/index.html", "utf8");
+              const start = html.lastIndexOf(openTag);
+              const end = html.lastIndexOf(closeTag);
+              if (start !== -1 && end > start) {
+                const js = html.slice(start + openTag.length, end);
+                const res = await minify(js, { compress: true, mangle: true });
+                if (res.code) {
+                  html = html.slice(0, start) + openTag + res.code + closeTag + html.slice(end + closeTag.length);
+                }
+              }
+              fs.writeFileSync("dist/index.html", html);
+            })();
           '
           SHA=$(sha256sum dist/index.html | awk '{print $1}')
           echo "{\"version\":\"3.2.0\",\"sha256\":\"$SHA\"}" > dist/version.json

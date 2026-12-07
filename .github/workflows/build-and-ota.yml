@@ -24,7 +24,7 @@ jobs:
 
       - name: Obfuscate HTML & Generate version.json
         run: |
-          mkdir -p dist
+          mkdir -p dist dist/www
           if [ -f "www/index.html" ]; then
             cp www/index.html dist/index.html
           elif [ -f "index.html" ]; then
@@ -54,6 +54,8 @@ jobs:
           '
           SHA=$(sha256sum dist/index.html | awk '{print $1}')
           echo "{\"version\":\"3.2.0\",\"sha256\":\"$SHA\"}" > dist/version.json
+          cp dist/index.html dist/www/index.html
+          cp dist/version.json dist/www/version.json
 
       - uses: actions/upload-artifact@v4
         with:

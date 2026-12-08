@@ -1,55 +1,23 @@
-name: Build OTA & Deploy Pages
-
-on:
-  push:
-    branches: ["main"]
-  workflow_dispatch:
-
-permissions:
-  contents: read
-  pages: write
-  id-token: write
-
-concurrency:
-  group: "pages"
-  cancel-in-progress: false
-
-jobs:
-  build-ota:
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: "22"
-
-      - name: Install javascript-obfuscator
-        run: npm install --no-save javascript-obfuscator
-
       - name: Obfuscate JS & Generate version.json
         run: |
+          mkdir -p dist dist/www
           node -e '
             const fs = require("fs");
             const path = require("path");
             const JavaScriptObfuscator = require("javascript-obfuscator");
 
-            // Automatically detect if files are in www/ or root
             const srcDir = fs.existsSync("www/index.html") ? "www" : ".";
-            const outDir = "dist";
-            fs.mkdirSync(outDir, { recursive: true });
+            const targets = ["dist", "dist/www"];
 
-            // Copy static files
             for (const f of ["index.html", "style.css"]) {
               const src = path.join(srcDir, f);
               if (fs.existsSync(src)) {
-                fs.copyFileSync(src, path.join(outDir, f));
+                for (const outDir of targets) {
+                  fs.copyFileSync(src, path.join(outDir, f));
+                }
               }
             }
 
-            // Obfuscate split JS files cleanly
             for (const f of ["converter.js", "docx-engine.js", "app.js"]) {
               const src = path.join(srcDir, f);
               if (!fs.existsSync(src)) continue;
@@ -60,47 +28,17 @@ jobs:
                 stringArray: true,
                 stringArrayThreshold: 0.75
               }).getObfuscatedCode();
-              fs.writeFileSync(path.join(outDir, f), obf, "utf8");
+              for (const outDir of targets) {
+                fs.writeFileSync(path.join(outDir, f), obf, "utf8");
+              }
               console.log("Obfuscated:", f);
             }
 
-            // Copy assets folder if present
-            const assetsSrc = path.join(srcDir, "assets");
-            if (fs.existsSync(assetsSrc)) {
-              fs.cpSync(assetsSrc, path.join(outDir, "assets"), { recursive: true });
-            }
-
-            // Generate version.json
-            const versionData = {
-              version: "3.5.0",
+            const versionData = JSON.stringify({
+              version: "3.6.0",
               updated_at: new Date().toISOString()
-            };
-            fs.writeFileSync(
-              path.join(outDir, "version.json"),
-              JSON.stringify(versionData, null, 2),
-              "utf8"
-            );
-            console.log("Build complete! Files in dist/:", fs.readdirSync(outDir));
+            }, null, 2);
+            for (const outDir of targets) {
+              fs.writeFileSync(path.join(outDir, "version.json"), versionData, "utf8");
+            }
           '
-
-      - name: Upload OTA Artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: ota-bundle
-          path: dist/
-
-      - name: Upload Pages Artifact
-        uses: actions/upload-pages-artifact@v3
-        with:
-          path: dist/
-
-  deploy-pages:
-    needs: build-ota
-    runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    steps:
-      - name: Deploy to GitHub Pages
-        id: deployment
-        uses: actions/deploy-pages@v4

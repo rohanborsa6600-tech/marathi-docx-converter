@@ -1,95 +1,106 @@
-name: Build Android APK v2.0
+name: Build OTA & Deploy Pages
 
 on:
-  workflow_dispatch:
   push:
-    branches: [main]
-    paths:
-      - "www/**"
-      - "google-services.json"
-      - ".github/workflows/build-apk.yml"
+    branches: ["main"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "pages"
+  cancel-in-progress: false
 
 jobs:
-  build-apk:
+  build-ota:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout repository
+        uses: actions/checkout@v4
 
-      - uses: actions/setup-node@v4
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
         with:
           node-version: "22"
 
-      - uses: actions/setup-java@v4
-        with:
-          distribution: "temurin"
-          java-version: "21"
+      - name: Install javascript-obfuscator
+        run: npm install --no-save javascript-obfuscator
 
-      - name: Setup Capacitor & Firebase Auth Plugin
-        run: |
-          if [ ! -f package.json ]; then
-            npm init -y
-          fi
-          npm install @capacitor/core @capacitor/cli @capacitor/android @capacitor-firebase/authentication firebase
-
-      - name: Write capacitor.config.json
-        run: |
-          cat << 'EOF' > capacitor.config.json
-          {
-            "appId": "com.adx.converter",
-            "appName": "Marathi DOCX Converter",
-            "webDir": "www",
-            "server": {
-              "url": "https://rohanborsa6600-tech.github.io/marathi-docx-converter/www/",
-              "cleartext": false
-            },
-            "plugins": {
-              "FirebaseAuthentication": {
-                "skipNativeAuth": false,
-                "providers": ["google.com"]
-              }
-            }
-          }
-          EOF
-
-      - name: Add & Sync Android Platform
-        run: |
-          if [ ! -d android ]; then
-            npx cap add android
-          fi
-          if [ -f google-services.json ]; then
-            cp google-services.json android/app/google-services.json
-          fi
-          npx cap sync android
-
-      - name: Apply Google Services Gradle Plugin
+      - name: Obfuscate JS & Generate version.json
         run: |
           node -e '
             const fs = require("fs");
-            const rootGradle = "android/build.gradle";
-            let rg = fs.readFileSync(rootGradle, "utf8");
-            if (!rg.includes("com.google.gms:google-services")) {
-              rg = rg.replace(/dependencies\s*\{/, "dependencies {\n        classpath \"com.google.gms:google-services:4.4.2\"");
-              fs.writeFileSync(rootGradle, rg);
+            const path = require("path");
+            const JavaScriptObfuscator = require("javascript-obfuscator");
+
+            // Automatically detect if files are in www/ or root
+            const srcDir = fs.existsSync("www/index.html") ? "www" : ".";
+            const outDir = "dist";
+            fs.mkdirSync(outDir, { recursive: true });
+
+            // Copy static files
+            for (const f of ["index.html", "style.css"]) {
+              const src = path.join(srcDir, f);
+              if (fs.existsSync(src)) {
+                fs.copyFileSync(src, path.join(outDir, f));
+              }
             }
-            const appGradle = "android/app/build.gradle";
-            let ag = fs.readFileSync(appGradle, "utf8");
-            if (!ag.includes("com.google.gms.google-services")) {
-              ag += "\napply plugin: \"com.google.gms.google-services\"\n";
-              fs.writeFileSync(appGradle, ag);
+
+            // Obfuscate split JS files cleanly
+            for (const f of ["converter.js", "docx-engine.js", "app.js"]) {
+              const src = path.join(srcDir, f);
+              if (!fs.existsSync(src)) continue;
+              const code = fs.readFileSync(src, "utf8");
+              const obf = JavaScriptObfuscator.obfuscate(code, {
+                compact: true,
+                controlFlowFlattening: false,
+                stringArray: true,
+                stringArrayThreshold: 0.75
+              }).getObfuscatedCode();
+              fs.writeFileSync(path.join(outDir, f), obf, "utf8");
+              console.log("Obfuscated:", f);
             }
+
+            // Copy assets folder if present
+            const assetsSrc = path.join(srcDir, "assets");
+            if (fs.existsSync(assetsSrc)) {
+              fs.cpSync(assetsSrc, path.join(outDir, "assets"), { recursive: true });
+            }
+
+            // Generate version.json
+            const versionData = {
+              version: "3.5.0",
+              updated_at: new Date().toISOString()
+            };
+            fs.writeFileSync(
+              path.join(outDir, "version.json"),
+              JSON.stringify(versionData, null, 2),
+              "utf8"
+            );
+            console.log("Build complete! Files in dist/:", fs.readdirSync(outDir));
           '
 
-      - name: Build Debug APK & Print SHA-1
-        run: |
-          cd android
-          chmod +x gradlew
-          ./gradlew assembleDebug
-          echo "=== FIREBASE ANDROID SHA-1 (COPY TO FIREBASE CONSOLE) ==="
-                  ./gradlew signingReport | grep -i -E "Variant:|SHA1:|SHA-256:"
-
-
-      - name: Upload APK Artifact
+      - name: Upload OTA Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Marathi-DOCX-Converter-APK
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          name: ota-bundle
+          path: dist/
+
+      - name: Upload Pages Artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist/
+
+  deploy-pages:
+    needs: build-ota
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

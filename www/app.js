@@ -123,7 +123,7 @@
       document.getElementById("download-progress-bar").style.width = `${pct}%`;
     }
 
-    async function triggerDownload(blob, filename) {
+    async function triggerDownload(blob, filename, downloadUrl = "") {
       const t0 = performance.now();
       const sizeKb = blob ? Math.max(1, Math.round(blob.size / 1024)) : 1;
       setDownloadProgress(true, 20, `Preparing file... (${sizeKb} KB)`);
@@ -177,6 +177,41 @@
           }
           showToast("Save Error: " + (err && err.message ? err.message : "Permission denied"), "error");
         }
+      }
+
+      // Android WebView / APK without Filesystem plugin cannot download blob: URLs.
+      // Use direct HTTPS Drive download URL when available (works natively in Android WebView, Chrome, Safari).
+      const isMobileOrWebView = /Android|iPhone|iPad|iPod|wv/i.test(navigator.userAgent || "");
+      if (downloadUrl && isMobileOrWebView) {
+        setDownloadProgress(true, 100, `Starting download: ${filename}`);
+        const card = document.getElementById("download-status-card");
+        if (card) {
+          let fb = document.getElementById("dl-fallback-link");
+          if (!fb) {
+            fb = document.createElement("a");
+            fb.id = "dl-fallback-link";
+            fb.className = "inline-block mt-1 px-3 py-1.5 rounded-xl bg-emerald-600 text-white text-xs font-semibold";
+            card.appendChild(fb);
+          }
+          fb.href = downloadUrl;
+          fb.target = "_blank";
+          fb.rel = "noopener";
+          fb.removeAttribute("download");
+          fb.textContent = `Tap here to download "${filename}"`;
+          fb.classList.remove("hidden");
+        }
+        try {
+          window.location.href = downloadUrl;
+        } catch {
+          window.open(downloadUrl, "_blank");
+        }
+        showToast("Download started! Check your phone Downloads.", "success");
+        setTimeout(() => {
+          const fb = document.getElementById("dl-fallback-link");
+          if (fb) fb.classList.add("hidden");
+          setDownloadProgress(false);
+        }, 20000);
+        return;
       }
 
       if (blob) {
@@ -463,6 +498,9 @@
             const upJson = await uploadPayloadToCloud(payload, 2);
             if (upJson && upJson.ok) {
               convRes.driveId = state.direction === "u2s" ? upJson.shree_drive_id : upJson.unicode_drive_id;
+              if (convRes.driveId) {
+                convRes.downloadUrl = "https://drive.google.com/uc?export=download&id=" + encodeURIComponent(convRes.driveId);
+              }
             }
           } catch {
             showToast("File converted, but cloud sync failed.", "info");
@@ -520,7 +558,7 @@
       list.querySelectorAll(".btn-dl").forEach((b) => {
         b.addEventListener("click", () => {
           const item = state.results[Number(b.dataset.idx)];
-          if (item) triggerDownload(item.blob, item.outputName);
+          if (item) triggerDownload(item.blob, item.outputName, item.downloadUrl || "");
         });
       });
       list.querySelectorAll(".btn-share").forEach((b) => {
@@ -623,11 +661,12 @@
               d = await res.json();
             }
             if (d.ok) {
-              const dlBlob = base64ToBlob(d.base64, d.mimeType);
+              const dlUrl = d.download_url || ("https://drive.google.com/uc?export=download&id=" + encodeURIComponent(driveId));
+              const dlBlob = d.base64 ? base64ToBlob(d.base64, d.mimeType) : null;
               const dlSec = Math.max(0.1, (performance.now() - tDl0) / 1000);
-              const dlKbps = Math.max(1, Math.round((dlBlob.size / 1024) / dlSec));
-              setDownloadProgress(true, 95, `Downloaded • ${dlKbps} KB/s`);
-              triggerDownload(dlBlob, d.filename);
+              const dlKbps = dlBlob ? Math.max(1, Math.round((dlBlob.size / 1024) / dlSec)) : 0;
+              setDownloadProgress(true, 95, dlKbps ? `Downloaded • ${dlKbps} KB/s` : "Opening download...");
+              triggerDownload(dlBlob, d.filename || f.original_name, dlUrl);
             } else {
               setDownloadProgress(false);
               showToast(d.error || "Download error", "error");

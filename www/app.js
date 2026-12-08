@@ -172,7 +172,7 @@
         const avgKbps = Math.max(1, Math.round(sizeKb / totalSec));
         setDownloadProgress(true, 100, `Saved to Downloads • ${avgKbps} KB/s`);
         showToast("फाईल Saved to Downloads झाली!", "success");
-        setTimeout(() => { URL.revokeObjectURL(url); setDownloadProgress(false); }, 2000);
+        setTimeout(() => { URL.revokeObjectURL(url); setDownloadProgress(false); }, 15000);
       }
     }
 
@@ -410,6 +410,8 @@
               action: "upload_converted",
               user_id: state.user.user_id,
               pin_hash: state.pinHash,
+              firebase_uid: state.user.firebase_uid || state.pinHash,
+              email: state.user.email || "",
               original_name: file.name,
               direction: state.direction,
               file_hash: fileHash,
@@ -506,14 +508,17 @@
         return;
       }
       try {
+        const fbUid = state.user.firebase_uid || state.pinHash;
         let data = await postApi({
           action: "my_files",
           user_id: state.user.user_id,
-          pin_hash: state.pinHash
+          pin_hash: state.pinHash,
+          firebase_uid: fbUid,
+          email: state.user.email || ""
         }).catch(() => null);
 
         if (!data || !data.ok) {
-          const url = `${API_URL}?action=my_files&user_id=${encodeURIComponent(state.user.user_id)}&pin_hash=${encodeURIComponent(state.pinHash)}`;
+          const url = `${API_URL}?action=my_files&user_id=${encodeURIComponent(state.user.user_id)}&pin_hash=${encodeURIComponent(state.pinHash)}&firebase_uid=${encodeURIComponent(fbUid)}`;
           const res = await fetch(url);
           data = await res.json();
         }
@@ -556,15 +561,18 @@
           const tDl0 = performance.now();
           setDownloadProgress(true, 25, "Downloading file...");
           try {
+            const fbUid = state.user.firebase_uid || state.pinHash;
             let d = await postApi({
               action: "download",
               user_id: state.user.user_id,
               pin_hash: state.pinHash,
+              firebase_uid: fbUid,
+              email: state.user.email || "",
               drive_id: driveId
             }).catch(() => null);
 
             if (!d || !d.ok) {
-              const url = `${API_URL}?action=download&user_id=${encodeURIComponent(state.user.user_id)}&pin_hash=${encodeURIComponent(state.pinHash)}&drive_id=${encodeURIComponent(driveId)}`;
+              const url = `${API_URL}?action=download&user_id=${encodeURIComponent(state.user.user_id)}&pin_hash=${encodeURIComponent(state.pinHash)}&firebase_uid=${encodeURIComponent(fbUid)}&drive_id=${encodeURIComponent(driveId)}`;
               const res = await fetch(url);
               d = await res.json();
             }

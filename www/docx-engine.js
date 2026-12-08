@@ -3,7 +3,7 @@
     // =========================================================================
     const W_NS = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
     const XML_NS = "http://www.w3.org/XML/1998/namespace";
-    const SHREE_FONT_RE = /shree[-_\s]?dev|shree7|shreelipi|dv_me_shree/i;
+    const SHREE_FONT_RE = /shree[-_\s]?dev|shree[-_\s]?0?\d{3,4}|shree7|shreelipi|dv_me_shree/i;
     const DEVANAGARI_RE = /[\u0900-\u097F]/;
 
     function isShreeFontName(fontName) {
@@ -15,7 +15,7 @@
       if (!rPr) return [];
       const rFonts = rPr.getElementsByTagNameNS(W_NS, "rFonts")[0];
       if (!rFonts) return [];
-      const attrs = ["ascii", "hAnsi", "cs", "eastAsia"];
+      const attrs = ["ascii", "hAnsi", "cs"];
       const names = [];
       for (const a of attrs) {
         const val = rFonts.getAttributeNS(W_NS, a) || rFonts.getAttribute("w:" + a);
@@ -124,7 +124,7 @@
     }
 
     function looksLikeShreeDevText(text) {
-      return /[H$][mra]|[\{\}©§±]|Am[o¡°]?|B©|[QRST]>/i.test(text);
+      return /[H$][mra]|[\{\}©§±…&¶^_~À-ÿ]|Am[o¡°|}]?|B©|[QRSTN]>/i.test(text);
     }
 
     async function convertDocxFile(file, options) {

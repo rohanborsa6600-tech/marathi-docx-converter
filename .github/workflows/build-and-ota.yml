@@ -1,3 +1,34 @@
+name: Build OTA & Deploy Pages
+
+on:
+  push:
+    branches: ["main"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "pages"
+  cancel-in-progress: false
+
+jobs:
+  build-ota:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install javascript-obfuscator
+        run: npm install --no-save javascript-obfuscator
+
       - name: Obfuscate JS & Generate version.json
         run: |
           mkdir -p dist dist/www
@@ -34,6 +65,13 @@
               console.log("Obfuscated:", f);
             }
 
+            const assetsSrc = path.join(srcDir, "assets");
+            if (fs.existsSync(assetsSrc)) {
+              for (const outDir of targets) {
+                fs.cpSync(assetsSrc, path.join(outDir, "assets"), { recursive: true });
+              }
+            }
+
             const versionData = JSON.stringify({
               version: "3.6.0",
               updated_at: new Date().toISOString()
@@ -41,4 +79,27 @@
             for (const outDir of targets) {
               fs.writeFileSync(path.join(outDir, "version.json"), versionData, "utf8");
             }
+            console.log("Build complete! Files in dist/:", fs.readdirSync("dist"));
           '
+
+      - name: Upload OTA Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ota-bundle
+          path: dist/
+
+      - name: Upload Pages Artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist/
+
+  deploy-pages:
+    needs: build-ota
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

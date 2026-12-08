@@ -22,39 +22,49 @@ jobs:
       - name: Install Obfuscator Locally
         run: npm install --no-save javascript-obfuscator
 
-      - name: Obfuscate HTML & Generate version.json
+      - name: Obfuscate JS & Generate version.json
         run: |
           mkdir -p dist dist/www
-          if [ -f "www/index.html" ]; then
-            cp www/index.html dist/index.html
-          elif [ -f "index.html" ]; then
-            cp index.html dist/index.html
-          else
-            echo "index.html not found!" && exit 1
-          fi
           node -e '
             const fs = require("fs");
+            const path = require("path");
             const obf = require("javascript-obfuscator");
-            const openTag = String.fromCharCode(60) + "script>";
-            const closeTag = String.fromCharCode(60) + "/script>";
-            let html = fs.readFileSync("dist/index.html", "utf8");
-            const start = html.lastIndexOf(openTag);
-            const end = html.lastIndexOf(closeTag);
-            if (start !== -1 && end > start) {
-              const js = html.slice(start + openTag.length, end);
-              const res = obf.obfuscate(js, {
+
+            const srcDir = fs.existsSync("www/index.html") ? "www" : ".";
+            if (!fs.existsSync(path.join(srcDir, "index.html"))) {
+              console.error("index.html not found!");
+              process.exit(1);
+            }
+
+            const targets = ["dist", "dist/www"];
+
+            for (const f of ["index.html", "style.css"]) {
+              const src = path.join(srcDir, f);
+              if (fs.existsSync(src)) {
+                for (const outDir of targets) {
+                  fs.copyFileSync(src, path.join(outDir, f));
+                }
+              }
+            }
+
+            for (const f of ["converter.js", "docx-engine.js", "app.js"]) {
+              const src = path.join(srcDir, f);
+              if (!fs.existsSync(src)) continue;
+              const code = fs.readFileSync(src, "utf8");
+              const res = obf.obfuscate(code, {
                 compact: true,
                 controlFlowFlattening: false,
                 stringArray: true,
                 stringArrayEncoding: ["base64"]
               });
-              html = html.slice(0, start) + openTag + res.getObfuscatedCode() + closeTag + html.slice(end + closeTag.length);
+              for (const outDir of targets) {
+                fs.writeFileSync(path.join(outDir, f), res.getObfuscatedCode(), "utf8");
+              }
+              console.log("Obfuscated:", f);
             }
-            fs.writeFileSync("dist/index.html", html);
           '
           SHA=$(sha256sum dist/index.html | awk '{print $1}')
-          echo "{\"version\":\"3.2.0\",\"sha256\":\"$SHA\"}" > dist/version.json
-          cp dist/index.html dist/www/index.html
+          echo "{\"version\":\"3.6.0\",\"sha256\":\"$SHA\"}" > dist/version.json
           cp dist/version.json dist/www/version.json
 
       - uses: actions/upload-artifact@v4

@@ -27,7 +27,7 @@
       b.textContent = "JS Error: " + (ev.message || "Script error") + (ev.lineno ? " (line " + ev.lineno + ")" : "");
     });
   </script>
-  <link rel="stylesheet" href="style.css" />
+  <link rel="stylesheet" href="style.css?v=3.3" />
 </head>
 <body class="min-h-screen antialiased">
   <div id="toast-container" class="pointer-events-none fixed bottom-5 right-4 left-4 sm:left-auto z-50 flex flex-col gap-2 sm:max-w-sm"></div>
@@ -64,7 +64,7 @@
             <p class="text-[11px] text-slate-500 font-medium">Quick Guide • VISION ADX</p>
           </div>
         </div>
-        <button id="btn-close-guide-x" type="button" onclick="window.closeGuideModal && closeGuideModal()" class="p-2 rounded-xl liquid-pill text-slate-500 hover:text-slate-900">
+        <button id="btn-close-guide-x" type="button" class="p-2 rounded-xl liquid-pill text-slate-500 hover:text-slate-900">
           <i data-lucide="x" class="w-4 h-4"></i>
         </button>
       </div>
@@ -98,7 +98,7 @@
         </div>
       </div>
 
-      <button id="btn-close-guide" type="button" onclick="window.closeGuideModal && closeGuideModal()" class="liquid-btn-primary w-full py-3 rounded-2xl text-white text-sm font-semibold">
+      <button id="btn-close-guide" type="button" class="liquid-btn-primary w-full py-3 rounded-2xl text-white text-sm font-semibold">
         Got It, Let’s Start
       </button>
     </div>
@@ -177,7 +177,7 @@
 
       <div class="pt-2 border-t border-slate-200/70 space-y-2">
         <div class="flex items-center justify-between text-xs">
-          <button id="btn-open-guide-auth" type="button" onclick="window.openGuideModal && openGuideModal()" class="font-semibold text-indigo-600 hover:text-indigo-800 inline-flex items-center gap-1">
+          <button id="btn-open-guide-auth" type="button" class="font-semibold text-indigo-600 hover:text-indigo-800 inline-flex items-center gap-1">
             <i data-lucide="help-circle" class="w-3.5 h-3.5"></i>
             How to Use
           </button>
@@ -346,8 +346,8 @@
     </footer>
   </div>
 
-  <script src="converter.js"></script>
-  <script src="docx-engine.js"></script>
-  <script src="app.js"></script>
+  <script src="converter.js?v=3.3"></script>
+  <script src="docx-engine.js?v=3.3"></script>
+  <script src="app.js?v=3.3"></script>
 </body>
 </html>

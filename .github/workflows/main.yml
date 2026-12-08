@@ -22,50 +22,82 @@ jobs:
       - name: Install Obfuscator Locally
         run: npm install --no-save javascript-obfuscator
 
-      - name: Obfuscate JS & Generate version.json
+      - name: Obfuscate All JS & HTML and Generate version.json
         run: |
+          rm -rf dist
           mkdir -p dist dist/www
-          node -e '
+
+          if [ -d "www" ] && [ -f "www/index.html" ]; then
+            cp -r www/. dist/
+          elif [ -f "index.html" ]; then
+            cp index.html dist/
+            cp *.js dist/ 2>/dev/null || true
+            cp *.css dist/ 2>/dev/null || true
+          else
+            echo "index.html not found!" && exit 1
+          fi
+
+          node - << 'EOF'
             const fs = require("fs");
             const path = require("path");
             const obf = require("javascript-obfuscator");
 
-            const srcDir = fs.existsSync("www/index.html") ? "www" : ".";
-            if (!fs.existsSync(path.join(srcDir, "index.html"))) {
-              console.error("index.html not found!");
-              process.exit(1);
-            }
+            const obfOptions = {
+              compact: true,
+              controlFlowFlattening: false,
+              deadCodeInjection: false,
+              debugProtection: false,
+              disableConsoleOutput: true,
+              identifierNamesGenerator: "hexadecimal",
+              renameGlobals: false,
+              selfDefending: false,
+              splitStrings: true,
+              splitStringsChunkLength: 5,
+              stringArray: true,
+              stringArrayCallsTransform: true,
+              stringArrayEncoding: ["rc4"],
+              stringArrayIndexShift: true,
+              stringArrayRotate: true,
+              stringArrayShuffle: true,
+              stringArrayWrappersCount: 2,
+              stringArrayWrappersType: "function",
+              transformObjectKeys: true,
+              unicodeEscapeSequence: false
+            };
 
-            const targets = ["dist", "dist/www"];
-
-            for (const f of ["index.html", "style.css"]) {
-              const src = path.join(srcDir, f);
-              if (fs.existsSync(src)) {
-                for (const outDir of targets) {
-                  fs.copyFileSync(src, path.join(outDir, f));
+            function walkJs(dir) {
+              for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+                const full = path.join(dir, entry.name);
+                if (entry.isDirectory()) {
+                  if (entry.name !== "www") walkJs(full);
+                } else if (entry.name.endsWith(".js")) {
+                  const code = fs.readFileSync(full, "utf8");
+                  const res = obf.obfuscate(code, obfOptions);
+                  fs.writeFileSync(full, res.getObfuscatedCode(), "utf8");
+                  console.log("Obfuscated JS:", full);
                 }
               }
             }
 
-            for (const f of ["converter.js", "docx-engine.js", "app.js"]) {
-              const src = path.join(srcDir, f);
-              if (!fs.existsSync(src)) continue;
-              const code = fs.readFileSync(src, "utf8");
-              const res = obf.obfuscate(code, {
-                compact: true,
-                controlFlowFlattening: false,
-                stringArray: true,
-                stringArrayEncoding: ["base64"]
-              });
-              for (const outDir of targets) {
-                fs.writeFileSync(path.join(outDir, f), res.getObfuscatedCode(), "utf8");
-              }
-              console.log("Obfuscated:", f);
-            }
-          '
+            walkJs("dist");
+
+            // Also obfuscate any inline <script> inside dist/index.html
+            const htmlPath = path.join("dist", "index.html");
+            let html = fs.readFileSync(htmlPath, "utf8");
+            html = html.replace(/<script\b(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/gi, (full, js) => {
+              if (!js.trim()) return full;
+              const res = obf.obfuscate(js, obfOptions);
+              return full.replace(js, res.getObfuscatedCode());
+            });
+            fs.writeFileSync(htmlPath, html, "utf8");
+            console.log("Obfuscated inline scripts in dist/index.html");
+          EOF
+
           SHA=$(sha256sum dist/index.html | awk '{print $1}')
-          echo "{\"version\":\"3.6.0\",\"sha256\":\"$SHA\"}" > dist/version.json
-          cp dist/version.json dist/www/version.json
+          echo "{\"version\":\"3.2.0\",\"sha256\":\"$SHA\"}" > dist/version.json
+
+          # Copy everything from dist/ into dist/www/ (excluding www itself)
+          find dist -maxdepth 1 ! -name dist ! -name www -exec cp -r {} dist/www/ \;
 
       - uses: actions/upload-artifact@v4
         with:

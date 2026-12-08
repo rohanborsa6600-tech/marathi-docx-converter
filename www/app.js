@@ -1,0 +1,917 @@
+// =========================================================================
+    // 0. CLOUD & AUTO-UPDATE CONFIG
+    // =========================================================================
+    const APP_VERSION = "3.1.0";
+    const API_URL = "https://visionadx.rohanborsa6600.workers.dev";
+    const IS_DEMO_MODE = API_URL.includes("PASTE_YOUR");
+    let localPreviewBypass = false;
+
+// =========================================================================
+    // 3. ONLINE GATE, AUTH, SECURE POST CALLS, RETRY QUEUE & AUTO-UPDATE
+    // =========================================================================
+    const state = {
+      direction: "u2s",
+      activeTab: "docx",
+      user: null,
+      pinHash: "",
+      results: [],
+      demoFiles: [],
+      pendingUploads: []
+    };
+
+    const FONT_OPTIONS = {
+      u2s: ["SHREE-DEV7-0708", "SHREE-DEV7-0708E", "SHREE-DEV7-0714"],
+      s2u: ["Noto Serif Devanagari", "Noto Sans Devanagari", "Mangal"]
+    };
+
+    function showToast(msg, type = "info") {
+      const c = document.getElementById("toast-container");
+      const cls = type === "error" ? "bg-rose-600" : type === "success" ? "bg-emerald-600" : "bg-slate-900";
+      const el = document.createElement("div");
+      el.className = `${cls} text-white px-4 py-2.5 rounded-xl shadow-lg text-xs sm:text-sm font-medium`;
+      el.textContent = msg;
+      c.appendChild(el);
+      setTimeout(() => el.remove(), 3200);
+    }
+
+    function escapeHtml(s) {
+      return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+    }
+
+    function sha256Fallback(bytes) {
+      const K = [
+        0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,
+        0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,
+        0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,
+        0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,
+        0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,
+        0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,
+        0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,
+        0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2
+      ];
+      const H = [0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19];
+      const rotr = (n, x) => (x >>> n) | (x << (32 - n));
+      const len = bytes.length;
+      const bitLenHi = Math.floor((len * 8) / 0x100000000);
+      const bitLenLo = (len * 8) >>> 0;
+      const paddedLen = Math.ceil((len + 9) / 64) * 64;
+      const msg = new Uint8Array(paddedLen);
+      msg.set(bytes);
+      msg[len] = 0x80;
+      const dv = new DataView(msg.buffer);
+      dv.setUint32(paddedLen - 8, bitLenHi, false);
+      dv.setUint32(paddedLen - 4, bitLenLo, false);
+      const w = new Uint32Array(64);
+      for (let i = 0; i < paddedLen; i += 64) {
+        for (let t = 0; t < 16; t++) w[t] = dv.getUint32(i + t * 4, false);
+        for (let t = 16; t < 64; t++) {
+          const s0 = rotr(7, w[t-15]) ^ rotr(18, w[t-15]) ^ (w[t-15] >>> 3);
+          const s1 = rotr(17, w[t-2]) ^ rotr(19, w[t-2]) ^ (w[t-2] >>> 10);
+          w[t] = (w[t-16] + s0 + w[t-7] + s1) >>> 0;
+        }
+        let [a,b,c,d,e,f,g,h] = H;
+        for (let t = 0; t < 64; t++) {
+          const S1 = rotr(6, e) ^ rotr(11, e) ^ rotr(25, e);
+          const ch = (e & f) ^ (~e & g);
+          const temp1 = (h + S1 + ch + K[t] + w[t]) >>> 0;
+          const S0 = rotr(2, a) ^ rotr(13, a) ^ rotr(22, a);
+          const maj = (a & b) ^ (a & c) ^ (b & c);
+          const temp2 = (S0 + maj) >>> 0;
+          h = g; g = f; f = e; e = (d + temp1) >>> 0;
+          d = c; c = b; b = a; a = (temp1 + temp2) >>> 0;
+        }
+        H[0]=(H[0]+a)>>>0; H[1]=(H[1]+b)>>>0; H[2]=(H[2]+c)>>>0; H[3]=(H[3]+d)>>>0;
+        H[4]=(H[4]+e)>>>0; H[5]=(H[5]+f)>>>0; H[6]=(H[6]+g)>>>0; H[7]=(H[7]+h)>>>0;
+      }
+      return Array.from(H).map((v) => v.toString(16).padStart(8, "0")).join("");
+    }
+
+    async function sha256Hex(input) {
+      const bytes = typeof input === "string" ? new TextEncoder().encode(input) : new Uint8Array(input);
+      try {
+        if (window.crypto && window.crypto.subtle && typeof window.crypto.subtle.digest === "function") {
+          const hash = await window.crypto.subtle.digest("SHA-256", bytes);
+          return Array.from(new Uint8Array(hash)).map((b) => b.toString(16).padStart(2, "0")).join("");
+        }
+      } catch {}
+      return sha256Fallback(bytes);
+    }
+
+    function blobToBase64(blob) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onloadend = () => resolve(String(reader.result).split(",")[1]);
+        reader.onerror = reject;
+        reader.readAsDataURL(blob);
+      });
+    }
+
+    function base64ToBlob(b64, mime) {
+      const bin = atob(b64);
+      const arr = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+      return new Blob([arr], { type: mime });
+    }
+
+    function setDownloadProgress(show, pct = 0, text = "Downloading file...") {
+      const card = document.getElementById("download-status-card");
+      if (!card) return;
+      if (!show) { card.classList.add("hidden"); return; }
+      card.classList.remove("hidden");
+      document.getElementById("download-status-text").textContent = text;
+      document.getElementById("download-progress-pct").textContent = `${pct}%`;
+      document.getElementById("download-progress-bar").style.width = `${pct}%`;
+    }
+
+    async function triggerDownload(blob, filename) {
+      const t0 = performance.now();
+      const sizeKb = blob ? Math.max(1, Math.round(blob.size / 1024)) : 1;
+      setDownloadProgress(true, 20, `Preparing file... (${sizeKb} KB)`);
+
+      const cap = window.Capacitor && window.Capacitor.Plugins;
+
+      if (cap && cap.Filesystem && blob) {
+        try {
+          const b64 = await blobToBase64(blob);
+          const tRead = Math.max(0.05, (performance.now() - t0) / 1000);
+          const readKbps = Math.max(1, Math.round(sizeKb / tRead));
+          setDownloadProgress(true, 65, `Saving to Documents • ${readKbps} KB/s`);
+
+          const safeName = filename.replace(/[^a-zA-Z0-9._\-\u0900-\u097F]/g, "_");
+          const res = await cap.Filesystem.writeFile({
+            path: "MarathiConverter/" + safeName,
+            data: b64,
+            directory: "DOCUMENTS",
+            recursive: true
+          });
+
+          const totalSec = Math.max(0.05, (performance.now() - t0) / 1000);
+          const avgKbps = Math.max(1, Math.round(sizeKb / totalSec));
+          setDownloadProgress(true, 100, `Saved to Documents/MarathiConverter • ${avgKbps} KB/s`);
+          showToast(`Saved: Documents/MarathiConverter/${safeName}`, "success");
+          setTimeout(() => setDownloadProgress(false), 3200);
+          return res;
+        } catch (err) {
+          showToast("Save Error: " + (err && err.message ? err.message : "Permission"), "error");
+          if (cap.Share) {
+            await shareDocxFile(blob, filename);
+            return;
+          }
+        }
+      }
+
+      if (blob) {
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        const totalSec = Math.max(0.05, (performance.now() - t0) / 1000);
+        const avgKbps = Math.max(1, Math.round(sizeKb / totalSec));
+        setDownloadProgress(true, 100, `Saved to Downloads • ${avgKbps} KB/s`);
+        showToast("फाईल Saved to Downloads झाली!", "success");
+        setTimeout(() => { URL.revokeObjectURL(url); setDownloadProgress(false); }, 2000);
+      }
+    }
+
+    async function shareDocxFile(blob, filename) {
+      const cap = window.Capacitor && window.Capacitor.Plugins;
+      if (cap && cap.Filesystem && cap.Share && blob) {
+        try {
+          setDownloadProgress(true, 50, "Preparing to share...");
+          const b64 = await blobToBase64(blob);
+          const safeName = filename.replace(/[^a-zA-Z0-9._\-\u0900-\u097F]/g, "_");
+          const res = await cap.Filesystem.writeFile({
+            path: safeName,
+            data: b64,
+            directory: "CACHE",
+            recursive: true
+          });
+          setDownloadProgress(true, 100, "Opening share sheet...");
+          await cap.Share.share({
+            title: safeName,
+            text: "Converted Marathi DOCX (VISION ADX)",
+            url: res.uri,
+            dialogTitle: "Open or Share File"
+          });
+          setTimeout(() => setDownloadProgress(false), 1200);
+          return;
+        } catch (err) {
+          setDownloadProgress(false);
+          showToast("Share Error: " + (err && err.message ? err.message : "Failed"), "error");
+          return;
+        }
+      }
+      try {
+        const file = new File([blob], filename, {
+          type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+        });
+        if (navigator.canShare && navigator.canShare({ files: [file] })) {
+          await navigator.share({ files: [file], title: filename });
+          return;
+        }
+      } catch {}
+      await triggerDownload(blob, filename);
+    }
+
+
+    function compareSemVer(a, b) {
+      const pa = String(a || "0").split(".").map(Number);
+      const pb = String(b || "0").split(".").map(Number);
+      for (let i = 0; i < 3; i++) {
+        const va = pa[i] || 0;
+        const vb = pb[i] || 0;
+        if (va > vb) return 1;
+        if (va < vb) return -1;
+      }
+      return 0;
+    }
+
+    async function checkOnlineGate() {
+      if (IS_DEMO_MODE || localPreviewBypass) {
+        document.getElementById("demo-banner").classList.remove("hidden");
+        document.getElementById("offline-gate").classList.add("hidden");
+        return true;
+      }
+      const reasonEl = document.getElementById("offline-reason");
+      if (!navigator.onLine) {
+        reasonEl.textContent = "Please enable mobile data or Wi-Fi and try again to use this app.";
+        document.getElementById("offline-gate").classList.remove("hidden");
+        return false;
+      }
+      try {
+        const res = await fetch(`${API_URL}?action=ping&version=${encodeURIComponent(APP_VERSION)}&_t=${Date.now()}`, { redirect: "follow" });
+        const data = await res.json();
+        if (!data.ok) throw new Error(data.error || "Server offline");
+        document.getElementById("offline-gate").classList.add("hidden");
+
+
+        return true;
+      } catch (err) {
+        reasonEl.textContent = `Unable to reach server. Please check your internet connection and retry.`;
+        document.getElementById("offline-gate").classList.remove("hidden");
+        if (location.protocol === "about:" || location.protocol === "blob:" || !location.hostname || location.hostname === "localhost") {
+          document.getElementById("btn-demo-bypass").classList.remove("hidden");
+        }
+        return false;
+      }
+    }
+
+    function saveSession(user, pinHash) {
+      try {
+        localStorage.setItem("shreeuni_session", JSON.stringify({ user, pinHash }));
+      } catch {}
+    }
+
+    function loadSession() {
+      try {
+        const raw = localStorage.getItem("shreeuni_session");
+        return raw ? JSON.parse(raw) : null;
+      } catch { return null; }
+    }
+
+    function clearSession() {
+      try { localStorage.removeItem("shreeuni_session"); } catch {}
+    }
+
+    function enterApp(user, pinHash) {
+      state.user = user;
+      state.pinHash = pinHash;
+      document.getElementById("auth-screen").classList.add("hidden");
+      document.getElementById("app-shell").classList.remove("hidden");
+      document.getElementById("header-user-name").textContent = `${user.name} (${user.user_id})`;
+      updateDirectionUI();
+      if (!IS_DEMO_MODE && !localPreviewBypass) {
+        fetch(API_URL, {
+          method: "POST",
+          body: JSON.stringify({ action: "heartbeat", user_id: user.user_id, pin_hash: pinHash, event: "app_open", app_version: APP_VERSION })
+        }).catch(() => {});
+      }
+    }
+
+    function updateDirectionUI() {
+      const u2s = document.getElementById("dir-u2s");
+      const s2u = document.getElementById("dir-s2u");
+      const sel = document.getElementById("target-font-select");
+      const forceWrap = document.getElementById("force-shree-wrap");
+      const inLabel = document.getElementById("text-input-label");
+      const outLabel = document.getElementById("text-output-label");
+
+      if (state.direction === "u2s") {
+        u2s.className = "px-3 py-2 rounded-xl text-xs sm:text-sm font-semibold border transition flex items-center gap-1.5 bg-indigo-600 text-white border-indigo-600";
+        s2u.className = "px-3 py-2 rounded-xl text-xs sm:text-sm font-semibold border transition flex items-center gap-1.5 bg-white text-slate-700 border-slate-200";
+        forceWrap.classList.add("hidden");
+        inLabel.textContent = "Input (Unicode)";
+        outLabel.textContent = "Output (SHREE-DEV7-0708)";
+      } else {
+        s2u.className = "px-3 py-2 rounded-xl text-xs sm:text-sm font-semibold border transition flex items-center gap-1.5 bg-indigo-600 text-white border-indigo-600";
+        u2s.className = "px-3 py-2 rounded-xl text-xs sm:text-sm font-semibold border transition flex items-center gap-1.5 bg-white text-slate-700 border-slate-200";
+        forceWrap.classList.remove("hidden");
+        inLabel.textContent = "Input (SHREE-DEV7-0708)";
+        outLabel.textContent = "Output (Unicode)";
+      }
+      sel.innerHTML = FONT_OPTIONS[state.direction].map((f) => `<option value="${f}">${f}</option>`).join("");
+      runLiveText();
+    }
+
+    function switchTab(tab) {
+      state.activeTab = tab;
+      ["docx", "files", "text"].forEach((t) => {
+        const btn = document.getElementById(`tab-btn-${t}`);
+        const panel = document.getElementById(`panel-${t}`);
+        if (t === tab) {
+          btn.className = "px-3 py-1.5 text-xs font-semibold rounded-xl bg-white text-indigo-700 shadow-sm transition";
+          panel.classList.remove("hidden");
+        } else {
+          btn.className = "px-3 py-1.5 text-xs font-semibold rounded-xl text-slate-600 hover:text-slate-900 transition";
+          panel.classList.add("hidden");
+        }
+      });
+      if (tab === "files") loadMyFiles();
+    }
+
+    function runLiveText() {
+      const inp = document.getElementById("text-input").value;
+      const convertDigits = Boolean(document.getElementById("digits-toggle")?.checked);
+      document.getElementById("text-output").value = !inp ? "" :
+        (state.direction === "u2s" ? ShreeDev7.unicodeToShree(inp, convertDigits) : ShreeDev7.shreeToUnicode(inp, convertDigits));
+    }
+
+    async function uploadPayloadToCloud(payload, retries = 2) {
+      for (let attempt = 0; attempt <= retries; attempt++) {
+        try {
+          const upRes = await fetch(API_URL, {
+            method: "POST",
+            redirect: "follow",
+            body: JSON.stringify(payload)
+          });
+          const upJson = await upRes.json();
+          if (upJson && upJson.ok) return upJson;
+        } catch (err) {
+          if (attempt === retries) throw err;
+          await new Promise((r) => setTimeout(r, 900 * (attempt + 1)));
+        }
+      }
+      return null;
+    }
+
+    async function handleDocxUploadAndConvert(file) {
+      if (!file || !/\.docx$/i.test(file.name)) {
+        showToast("Please select a valid .docx file.", "error");
+        return;
+      }
+      const online = await checkOnlineGate();
+      if (!online) return;
+
+      const syncCard = document.getElementById("sync-status-card");
+      const setConvProgress = (pct, label) => {
+        syncCard.classList.remove("hidden");
+        document.getElementById("sync-status-text").textContent = label;
+        document.getElementById("sync-progress-pct").textContent = `${pct}%`;
+        document.getElementById("sync-progress-bar").style.width = `${pct}%`;
+      };
+      setConvProgress(15, "Reading file...");
+
+      try {
+        const targetFont = document.getElementById("target-font-select").value;
+        const convertDigits = Boolean(document.getElementById("digits-toggle")?.checked);
+        const forceShree = Boolean(document.getElementById("force-shree-toggle")?.checked);
+        const opts = {
+          direction: state.direction,
+          targetFont,
+          mergeRuns: true,
+          headersFooters: true,
+          preserveLatin: true,
+          convertDigits,
+          forceShree
+        };
+
+        const tConv0 = performance.now();
+        const fileKb = Math.max(1, Math.round(file.size / 1024));
+        setConvProgress(25, `Converting file... (${fileKb} KB)`);
+        const convRes = await convertDocxFile(file, opts);
+        const convSec = Math.max(0.05, (performance.now() - tConv0) / 1000);
+        const convKbps = Math.max(1, Math.round(fileKb / convSec));
+        setConvProgress(55, `Converted • ${convKbps} KB/s`);
+
+        const origBuf = await file.arrayBuffer();
+        const fileHash = await sha256Hex(origBuf);
+        const origB64 = await blobToBase64(file);
+        const convB64 = await blobToBase64(convRes.blob);
+        const uniB64 = state.direction === "u2s" ? origB64 : convB64;
+        const shreeB64 = state.direction === "u2s" ? convB64 : origB64;
+
+        setConvProgress(85, `Syncing to cloud...`);
+        if (!IS_DEMO_MODE && !localPreviewBypass) {
+          try {
+            const payload = {
+              action: "upload_converted",
+              user_id: state.user.user_id,
+              pin_hash: state.pinHash,
+              original_name: file.name,
+              direction: state.direction,
+              file_hash: fileHash,
+              unicode_base64: uniB64,
+              shree_base64: shreeB64
+            };
+            const upJson = await uploadPayloadToCloud(payload, 2);
+            if (upJson && upJson.ok) {
+              convRes.driveId = state.direction === "u2s" ? upJson.shree_drive_id : upJson.unicode_drive_id;
+            }
+          } catch {
+            showToast("File converted, but cloud sync failed.", "info");
+          }
+        } else {
+          state.demoFiles.unshift({
+            file_id: "F" + Date.now(),
+            timestamp: new Date().toLocaleString(),
+            direction: state.direction,
+            original_name: file.name,
+            size_kb: Math.max(1, Math.round(convRes.sizeBytes / 1024)),
+            uniBlob: state.direction === "u2s" ? file : convRes.blob,
+            shreeBlob: state.direction === "u2s" ? convRes.blob : file
+          });
+        }
+
+        setConvProgress(100, "File converted successfully!");
+        state.results.unshift(convRes);
+        renderResults();
+        showToast("File converted successfully!", "success");
+      } catch (err) {
+        showToast(err.message || "Error converting file", "error");
+      } finally {
+        syncCard.classList.add("hidden");
+      }
+    }
+
+    function renderResults() {
+      const list = document.getElementById("results-list");
+      list.innerHTML = state.results.map((r, i) => {
+        const samples = (r.previewSamples || []).slice(0, 2);
+        const previewHtml = samples.length > 0
+          ? `<div class="mt-3 pt-2.5 border-t border-white/60 space-y-1.5">
+              ${samples.map((sm) => `
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-[11px] bg-white/55 rounded-xl px-2.5 py-1.5">
+                  <div class="text-slate-500 truncate font-devanagari">${escapeHtml(sm.before)}</div>
+                  <div class="text-slate-900 font-medium truncate font-devanagari">→ ${escapeHtml(sm.after)}</div>
+                </div>`).join("")}
+            </div>` : "";
+        return `
+        <div class="liquid-glass rounded-[22px] p-4 space-y-1">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div class="min-w-0">
+              <div class="font-semibold text-sm text-slate-900 truncate">${escapeHtml(r.outputName)}</div>
+              <div class="text-xs text-slate-500 mt-0.5">${Math.max(1, Math.round(r.sizeBytes / 1024))} KB • ${r.elapsedMs} ms • ${r.runsConverted} runs</div>
+            </div>
+            <div class="flex gap-2 shrink-0">
+              <button type="button" data-idx="${i}" class="btn-dl px-4 py-2 rounded-xl liquid-btn-primary text-white text-xs font-semibold">Download</button>
+              <button type="button" data-sidx="${i}" class="btn-share px-3.5 py-2 rounded-xl liquid-pill text-slate-800 text-xs font-semibold">Open / Share</button>
+            </div>
+          </div>
+          ${previewHtml}
+        </div>`;
+      }).join("");
+      list.querySelectorAll(".btn-dl").forEach((b) => {
+        b.addEventListener("click", () => {
+          const item = state.results[Number(b.dataset.idx)];
+          if (item) triggerDownload(item.blob, item.outputName);
+        });
+      });
+      list.querySelectorAll(".btn-share").forEach((b) => {
+        b.addEventListener("click", () => {
+          const item = state.results[Number(b.dataset.sidx)];
+          if (item) shareDocxFile(item.blob, item.outputName);
+        });
+      });
+    }
+
+    // Secure POST helper (avoids putting pin_hash in URL query strings)
+    async function postApi(payload) {
+      const res = await fetch(API_URL, {
+        method: "POST",
+        redirect: "follow",
+        body: JSON.stringify(payload)
+      });
+      return res.json();
+    }
+
+    async function loadMyFiles() {
+      const listEl = document.getElementById("my-files-list");
+      listEl.innerHTML = `<div class="text-xs text-slate-500 p-4 bg-white rounded-2xl border border-slate-200">Loading...</div>`;
+
+      if (IS_DEMO_MODE || localPreviewBypass) {
+        renderMyFiles(state.demoFiles, true);
+        return;
+      }
+      try {
+        let data = await postApi({
+          action: "my_files",
+          user_id: state.user.user_id,
+          pin_hash: state.pinHash
+        }).catch(() => null);
+
+        if (!data || !data.ok) {
+          const url = `${API_URL}?action=my_files&user_id=${encodeURIComponent(state.user.user_id)}&pin_hash=${encodeURIComponent(state.pinHash)}`;
+          const res = await fetch(url);
+          data = await res.json();
+        }
+        if (!data.ok) throw new Error(data.error);
+        renderMyFiles(data.files || [], false);
+      } catch (err) {
+        listEl.innerHTML = `<div class="text-xs text-rose-600 p-4 bg-rose-50 rounded-2xl">${escapeHtml(err.message)}</div>`;
+      }
+    }
+
+    function renderMyFiles(files, isDemo) {
+      const listEl = document.getElementById("my-files-list");
+      if (files.length === 0) {
+        listEl.innerHTML = `<div class="text-xs text-slate-500 p-6 text-center bg-white rounded-2xl border border-slate-200">No converted files yet.</div>`;
+        return;
+      }
+      listEl.innerHTML = files.map((f, idx) => `
+        <div class="liquid-glass rounded-[22px] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <div class="font-semibold text-sm text-slate-900">${escapeHtml(f.original_name)}</div>
+            <div class="text-xs text-slate-500 mt-0.5">${escapeHtml(f.timestamp)} • ${f.size_kb} KB</div>
+          </div>
+          <div class="flex gap-2">
+            <button type="button" data-fidx="${idx}" data-kind="uni" class="btn-cloud-dl px-3 py-1.5 rounded-lg bg-indigo-50 text-indigo-700 text-xs font-semibold hover:bg-indigo-100">Unicode</button>
+            <button type="button" data-fidx="${idx}" data-kind="shree" class="btn-cloud-dl px-3 py-1.5 rounded-lg bg-slate-100 text-slate-700 text-xs font-semibold hover:bg-slate-200">Shree-Dev</button>
+          </div>
+        </div>
+      `).join("");
+
+      listEl.querySelectorAll(".btn-cloud-dl").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          const f = files[Number(btn.dataset.fidx)];
+          const kind = btn.dataset.kind;
+          if (isDemo) {
+            const blob = kind === "uni" ? f.uniBlob : f.shreeBlob;
+            triggerDownload(blob, f.original_name);
+            return;
+          }
+          const driveId = kind === "uni" ? f.unicode_drive_id : f.shree_drive_id;
+          const tDl0 = performance.now();
+          setDownloadProgress(true, 25, "Downloading file...");
+          try {
+            let d = await postApi({
+              action: "download",
+              user_id: state.user.user_id,
+              pin_hash: state.pinHash,
+              drive_id: driveId
+            }).catch(() => null);
+
+            if (!d || !d.ok) {
+              const url = `${API_URL}?action=download&user_id=${encodeURIComponent(state.user.user_id)}&pin_hash=${encodeURIComponent(state.pinHash)}&drive_id=${encodeURIComponent(driveId)}`;
+              const res = await fetch(url);
+              d = await res.json();
+            }
+            if (d.ok) {
+              const dlBlob = base64ToBlob(d.base64, d.mimeType);
+              const dlSec = Math.max(0.1, (performance.now() - tDl0) / 1000);
+              const dlKbps = Math.max(1, Math.round((dlBlob.size / 1024) / dlSec));
+              setDownloadProgress(true, 95, `Downloaded • ${dlKbps} KB/s`);
+              triggerDownload(dlBlob, d.filename);
+            } else {
+              setDownloadProgress(false);
+              showToast(d.error || "Download error", "error");
+            }
+          } catch (err) {
+            setDownloadProgress(false);
+            showToast(err.message || "Download error", "error");
+          }
+        });
+      });
+    }
+
+    function openGuideModal() {
+      document.getElementById("guide-modal").classList.remove("hidden");
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function closeGuideModal() {
+      document.getElementById("guide-modal").classList.add("hidden");
+      try { localStorage.setItem("shreeuni_seen_guide", "1"); } catch {}
+    }
+
+    function getSingleDeviceToken() {
+      try {
+        let tok = localStorage.getItem("adx_device_token_v3");
+        if (!tok) {
+          tok = "ADX-" + Math.random().toString(36).substring(2, 6).toUpperCase() + "-" + Date.now().toString(36).slice(-4).toUpperCase();
+          localStorage.setItem("adx_device_token_v3", tok);
+        }
+        return tok;
+      } catch {
+        return "ADX-WEB-SESSION";
+      }
+    }
+
+    async function syncRemoteJodaksharPatch() {
+      if (IS_DEMO_MODE) return;
+      try {
+        const res = await fetch(`${API_URL}?action=get_patch&_t=${Date.now()}`, { redirect: "follow" });
+        const data = await res.json();
+        if (data && data.ok && Array.isArray(data.rules)) {
+          ShreeDev7.setRemotePatches(data.rules);
+        }
+      } catch {}
+    }
+
+    const FIREBASE_CONFIG = {
+      apiKey: "AIzaSyCONEXcisMjbJyS8h-zq4x6FhRvSYPmZE8",
+      authDomain: "marathi-docx-converter-12933.firebaseapp.com",
+      projectId: "marathi-docx-converter-12933",
+      storageBucket: "marathi-docx-converter-12933.firebasestorage.app",
+      messagingSenderId: "143419325285",
+      appId: "1:143419325285:web:010729a47bffc9550b7f8c",
+      measurementId: "G-MQNE8DBS4Z"
+    };
+    let firebaseAuth = null;
+    try {
+      if (window.firebase && !firebase.apps.length) {
+        firebase.initializeApp(FIREBASE_CONFIG);
+      }
+      if (window.firebase) {
+        firebaseAuth = firebase.auth();
+        firebaseAuth.setPersistence(firebase.auth.Auth.Persistence.LOCAL).catch(() => {});
+      }
+    } catch (fbErr) { console.error("Firebase init error:", fbErr); }
+
+    async function completeGoogleBackendLogin(fbUser) {
+      if (!fbUser) return;
+      const btn = document.getElementById("btn-google-signin");
+      const btnTxt = document.getElementById("btn-google-signin-text");
+      if (btn) btn.disabled = true;
+      if (btnTxt) btnTxt.textContent = "Signing in...";
+      try {
+        const idToken = await fbUser.getIdToken();
+        const name = fbUser.displayName || (fbUser.email ? fbUser.email.split("@")[0] : "User");
+        const email = fbUser.email || "";
+        const uid = fbUser.uid;
+        if (IS_DEMO_MODE || localPreviewBypass) {
+          const user = { user_id: "U1001", name, email, firebase_uid: uid, status: "Active" };
+          saveSession(user, uid);
+          enterApp(user, uid);
+          return;
+        }
+        const res = await fetch(API_URL, {
+          method: "POST",
+          body: JSON.stringify({
+            action: "google_login",
+            id_token: idToken,
+            firebase_uid: uid,
+            email,
+            name,
+            device_id: getSingleDeviceToken(),
+            single_device_lock: true,
+            app_version: APP_VERSION
+          })
+        });
+        const data = await res.json();
+        if (!data.ok) throw new Error(data.error || "Google login failed");
+        saveSession(data.user, uid);
+        enterApp(data.user, uid);
+      } catch (err) {
+        showToast((err && err.message) || "Google login failed", "error");
+      } finally {
+        if (btn) btn.disabled = false;
+        if (btnTxt) btnTxt.textContent = "Continue with Google";
+      }
+    }
+
+    async function handleGoogleSignInClick() {
+      try {
+        const online = await checkOnlineGate();
+        if (!online) return;
+        if (IS_DEMO_MODE || localPreviewBypass) {
+          const user = { user_id: "U1001", name: "Demo User", email: "demo@example.com", firebase_uid: "demo-uid", status: "Active" };
+          saveSession(user, "demo-uid");
+          enterApp(user, "demo-uid");
+          return;
+        }
+        if (!firebaseAuth || !window.firebase) {
+          showToast("Google Sign-In SDK not loaded. Check internet connection.", "error");
+          return;
+        }
+        // Native Capacitor Android APK Google Sign-In (never fall back to signInWithRedirect in APK)
+        if (window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform()) {
+          const fbPlugin = window.Capacitor.Plugins && window.Capacitor.Plugins.FirebaseAuthentication;
+          if (!fbPlugin || !fbPlugin.signInWithGoogle) {
+            showToast("Please install the latest Android APK (Native Google Sign-In plugin missing in this APK).", "error");
+            return;
+          }
+          const btn = document.getElementById("btn-google-signin");
+          const btnTxt = document.getElementById("btn-google-signin-text");
+          if (btn) btn.disabled = true;
+          if (btnTxt) btnTxt.textContent = "Opening Google...";
+          try {
+            const nativeRes = await fbPlugin.signInWithGoogle();
+            const googleIdToken = nativeRes && nativeRes.credential && nativeRes.credential.idToken;
+            if (!googleIdToken) throw new Error("Google ID token not received from Android");
+            const cred = firebase.auth.GoogleAuthProvider.credential(googleIdToken);
+            const userCred = await firebaseAuth.signInWithCredential(cred);
+            if (userCred && userCred.user) {
+              await completeGoogleBackendLogin(userCred.user);
+              return;
+            }
+          } catch (natErr) {
+            showToast((natErr && natErr.message) || "Android Google Sign-In failed", "error");
+            return;
+          } finally {
+            if (btn) btn.disabled = false;
+            if (btnTxt) btnTxt.textContent = "Continue with Google";
+          }
+        }
+        const provider = new firebase.auth.GoogleAuthProvider();
+        provider.setCustomParameters({ prompt: "select_account" });
+        const btn = document.getElementById("btn-google-signin");
+        const btnTxt = document.getElementById("btn-google-signin-text");
+        if (btn) btn.disabled = true;
+        if (btnTxt) btnTxt.textContent = "Opening Google...";
+        try {
+          const result = await firebaseAuth.signInWithPopup(provider);
+          if (result && result.user) {
+            await completeGoogleBackendLogin(result.user);
+          }
+        } catch (popErr) {
+          const code = popErr && popErr.code ? popErr.code : "";
+          if (code === "auth/popup-blocked" || code === "auth/operation-not-supported-in-this-environment") {
+            await firebaseAuth.signInWithRedirect(provider);
+            return;
+          }
+          if (code !== "auth/popup-closed-by-user" && code !== "auth/cancelled-popup-request") {
+            showToast((popErr && popErr.message) || "Google sign-in error", "error");
+          }
+        } finally {
+          if (btn) btn.disabled = false;
+          if (btnTxt) btnTxt.textContent = "Continue with Google";
+        }
+      } catch (outerErr) {
+        showToast((outerErr && outerErr.message) || "Sign-in error", "error");
+      }
+    }
+
+    async function initApp() {
+      try {
+      if (window.lucide) lucide.createIcons();
+      checkOnlineGate();
+      syncRemoteJodaksharPatch();
+
+      document.getElementById("btn-open-guide-auth").addEventListener("click", openGuideModal);
+      document.getElementById("btn-open-guide-app").addEventListener("click", openGuideModal);
+      document.getElementById("btn-close-guide").addEventListener("click", closeGuideModal);
+      document.getElementById("btn-close-guide-x").addEventListener("click", closeGuideModal);
+
+      const openLegal = (type) => {
+        const titleEl = document.getElementById("legal-modal-title");
+        const bodyEl = document.getElementById("legal-modal-body");
+        if (type === "privacy") {
+          titleEl.textContent = "Privacy Policy • VISION ADX";
+          bodyEl.innerHTML = "<p><strong>Marathi DOCX Converter (v3.1)</strong> stores only your Google account name, email for one-time sign-in, and your converted .docx files to display your <strong>My Files</strong> history.</p><p>Your personal data or documents are never shared with any third party. For more details or data deletion requests, contact: <strong>borsa6600@gmail.com</strong>.</p>";
+        } else {
+          titleEl.textContent = "Terms of Service • VISION ADX";
+          bodyEl.innerHTML = "<p>This app is intended solely for lawful Unicode ↔ SHREE-DEV7-0708 document conversion. You retain full ownership of all your documents.</p><p>Admin reserves the right to suspend accounts in case of misuse. Contact: <strong>borsa6600@gmail.com</strong>.</p>";
+        }
+        document.getElementById("legal-modal").classList.remove("hidden");
+        if (window.lucide) lucide.createIcons();
+      };
+      const closeLegal = () => document.getElementById("legal-modal").classList.add("hidden");
+      document.querySelectorAll(".btn-open-privacy").forEach((b) => b.addEventListener("click", () => openLegal("privacy")));
+      document.querySelectorAll(".btn-open-terms").forEach((b) => b.addEventListener("click", () => openLegal("terms")));
+      document.getElementById("btn-close-legal").addEventListener("click", closeLegal);
+      document.getElementById("btn-close-legal-x").addEventListener("click", closeLegal);
+
+      try {
+        if (!localStorage.getItem("shreeuni_seen_guide")) {
+          openGuideModal();
+        }
+      } catch {}
+
+      const saved = loadSession();
+      if (saved && saved.user && saved.user.firebase_uid && saved.pinHash) {
+        enterApp(saved.user, saved.pinHash);
+      } else if (saved) {
+        clearSession();
+      }
+
+      document.getElementById("btn-retry-online").addEventListener("click", checkOnlineGate);
+      document.getElementById("btn-demo-bypass").addEventListener("click", () => {
+        localPreviewBypass = true;
+        document.getElementById("offline-gate").classList.add("hidden");
+        document.getElementById("demo-banner").classList.remove("hidden");
+      });
+
+      // btn-google-signin uses inline onclick for WebView/Safari reliability
+
+      if (firebaseAuth) {
+        firebaseAuth.getRedirectResult().then((res) => {
+          if (res && res.user) completeGoogleBackendLogin(res.user);
+        }).catch((err) => {
+          if (err && err.message) showToast(err.message, "error");
+        });
+      }
+
+      document.getElementById("btn-logout").addEventListener("click", async () => {
+        try { if (firebaseAuth) await firebaseAuth.signOut(); } catch {}
+        clearSession();
+        state.user = null;
+        document.getElementById("app-shell").classList.add("hidden");
+        document.getElementById("auth-screen").classList.remove("hidden");
+      });
+
+      document.getElementById("tab-btn-docx").addEventListener("click", () => switchTab("docx"));
+      document.getElementById("tab-btn-files").addEventListener("click", () => switchTab("files"));
+      document.getElementById("tab-btn-text").addEventListener("click", () => switchTab("text"));
+      document.getElementById("btn-refresh-files").addEventListener("click", loadMyFiles);
+
+      document.getElementById("dir-u2s").addEventListener("click", () => { state.direction = "u2s"; updateDirectionUI(); });
+      document.getElementById("dir-s2u").addEventListener("click", () => { state.direction = "s2u"; updateDirectionUI(); });
+      document.getElementById("btn-swap-dir").addEventListener("click", () => {
+        state.direction = state.direction === "u2s" ? "s2u" : "u2s";
+        updateDirectionUI();
+      });
+      document.getElementById("digits-toggle").addEventListener("change", runLiveText);
+
+      const dz = document.getElementById("drop-zone");
+      const fi = document.getElementById("file-input");
+      document.getElementById("btn-browse").addEventListener("click", (e) => { e.stopPropagation(); fi.click(); });
+      dz.addEventListener("click", () => fi.click());
+      fi.addEventListener("change", async (e) => { for (const f of Array.from(e.target.files || [])) { await handleDocxUploadAndConvert(f); } fi.value = ""; });
+      dz.addEventListener("dragover", (e) => { e.preventDefault(); dz.classList.add("drop-active"); });
+      dz.addEventListener("dragleave", () => dz.classList.remove("drop-active"));
+      dz.addEventListener("drop", async (e) => { e.preventDefault(); dz.classList.remove("drop-active"); for (const f of Array.from(e.dataTransfer.files || [])) { await handleDocxUploadAndConvert(f); } });
+
+      document.getElementById("text-input").addEventListener("input", runLiveText);
+      document.getElementById("btn-copy-text").addEventListener("click", async () => {
+        const out = document.getElementById("text-output");
+        if (!out.value) return;
+        try {
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            await navigator.clipboard.writeText(out.value);
+          } else {
+            out.select();
+            document.execCommand("copy");
+          }
+          showToast("Copied to clipboard!", "success");
+        } catch {
+          out.select();
+          document.execCommand("copy");
+          showToast("Copied to clipboard!", "success");
+        }
+      });
+
+      // Report Wrong Word modal controls
+      const modal = document.getElementById("report-modal");
+      const openBtn = document.getElementById("btn-open-report-app");
+      const closeX = document.getElementById("btn-close-report-x");
+      const submitBtn = document.getElementById("btn-submit-report");
+      if (modal && openBtn) {
+        openBtn.addEventListener("click", () => {
+          document.getElementById("report-wrong-word").value = "";
+          document.getElementById("report-right-word").value = "";
+          modal.classList.remove("hidden");
+        });
+        closeX.addEventListener("click", () => modal.classList.add("hidden"));
+        modal.addEventListener("click", (e) => { if (e.target === modal) modal.classList.add("hidden"); });
+
+        submitBtn.addEventListener("click", async () => {
+          const wrong = document.getElementById("report-wrong-word").value.trim();
+          const right = document.getElementById("report-right-word").value.trim();
+          if (!wrong) { showToast("Please enter the wrong word.", "error"); return; }
+
+          submitBtn.disabled = true;
+          submitBtn.textContent = "Submitting...";
+          try {
+            if (!IS_DEMO_MODE && !localPreviewBypass) {
+              await fetch(API_URL, {
+                method: "POST",
+                body: JSON.stringify({
+                  action: "report_word",
+                  wrong_word: wrong,
+                  right_word: right,
+                  device_id: getSingleDeviceToken(),
+                  user_id: state.user ? state.user.user_id : "guest"
+                })
+              });
+            }
+            modal.classList.add("hidden");
+            showToast("Report submitted successfully!", "success");
+          } catch {
+            showToast("Failed to submit report.", "error");
+          } finally {
+            submitBtn.disabled = false;
+            submitBtn.textContent = "Submit Report";
+          }
+        });
+      }
+      } catch (initErr) { console.error("initApp error:", initErr); }
+    }
+
+    if (document.readyState === "loading") {
+      document.addEventListener("DOMContentLoaded", initApp);
+    } else {
+      initApp();
+    }

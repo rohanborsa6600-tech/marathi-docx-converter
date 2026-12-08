@@ -132,31 +132,50 @@
 
       if (cap && cap.Filesystem && blob) {
         try {
+          if (cap.Filesystem.requestPermissions) {
+            await cap.Filesystem.requestPermissions().catch(() => {});
+          }
           const b64 = await blobToBase64(blob);
           const tRead = Math.max(0.05, (performance.now() - t0) / 1000);
           const readKbps = Math.max(1, Math.round(sizeKb / tRead));
           setDownloadProgress(true, 65, `Saving to Documents • ${readKbps} KB/s`);
 
           const safeName = filename.replace(/[^a-zA-Z0-9._\-\u0900-\u097F]/g, "_");
-          const res = await cap.Filesystem.writeFile({
-            path: "MarathiConverter/" + safeName,
-            data: b64,
-            directory: "DOCUMENTS",
-            recursive: true
-          });
+          let res = null;
+          let savedName = safeName;
+          try {
+            res = await cap.Filesystem.writeFile({
+              path: "MarathiConverter/" + safeName,
+              data: b64,
+              directory: "DOCUMENTS",
+              recursive: true
+            });
+          } catch (e1) {
+            // Android 11+ Scoped Storage: retry with unique suffix if file exists from another install
+            const dot = safeName.lastIndexOf(".");
+            const uniq = "_" + Date.now().toString().slice(-4);
+            savedName = dot > 0 ? safeName.slice(0, dot) + uniq + safeName.slice(dot) : safeName + uniq;
+            res = await cap.Filesystem.writeFile({
+              path: "MarathiConverter/" + savedName,
+              data: b64,
+              directory: "DOCUMENTS",
+              recursive: true
+            });
+          }
 
           const totalSec = Math.max(0.05, (performance.now() - t0) / 1000);
           const avgKbps = Math.max(1, Math.round(sizeKb / totalSec));
           setDownloadProgress(true, 100, `Saved to Documents/MarathiConverter • ${avgKbps} KB/s`);
-          showToast(`Saved: Documents/MarathiConverter/${safeName}`, "success");
+          showToast(`Saved: Documents/MarathiConverter/${savedName}`, "success");
           setTimeout(() => setDownloadProgress(false), 3200);
           return res;
         } catch (err) {
-          showToast("Save Error: " + (err && err.message ? err.message : "Permission"), "error");
+          // Fallback to Share sheet via CACHE (works on all Android 11-16 devices without storage permission)
           if (cap.Share) {
             await shareDocxFile(blob, filename);
             return;
           }
+          showToast("Save Error: " + (err && err.message ? err.message : "Permission denied"), "error");
         }
       }
 
@@ -165,14 +184,37 @@
         const a = document.createElement("a");
         a.href = url;
         a.download = filename;
+        a.rel = "noopener";
         document.body.appendChild(a);
         a.click();
         a.remove();
+
+        // Add direct tap-to-save fallback link inside download-status-card (for iPad Safari async downloads)
+        const card = document.getElementById("download-status-card");
+        if (card) {
+          let fb = document.getElementById("dl-fallback-link");
+          if (!fb) {
+            fb = document.createElement("a");
+            fb.id = "dl-fallback-link";
+            fb.className = "inline-block mt-1 px-3 py-1.5 rounded-xl bg-emerald-600 text-white text-xs font-semibold";
+            card.appendChild(fb);
+          }
+          fb.href = url;
+          fb.download = filename;
+          fb.textContent = `Tap here if "${filename}" didn't auto-download`;
+          fb.classList.remove("hidden");
+        }
+
         const totalSec = Math.max(0.05, (performance.now() - t0) / 1000);
         const avgKbps = Math.max(1, Math.round(sizeKb / totalSec));
-        setDownloadProgress(true, 100, `Saved to Downloads • ${avgKbps} KB/s`);
-        showToast("फाईल Saved to Downloads झाली!", "success");
-        setTimeout(() => { URL.revokeObjectURL(url); setDownloadProgress(false); }, 15000);
+        setDownloadProgress(true, 100, `Ready • ${avgKbps} KB/s`);
+        showToast("File ready! Check Downloads or tap link.", "success");
+        setTimeout(() => {
+          URL.revokeObjectURL(url);
+          const fb = document.getElementById("dl-fallback-link");
+          if (fb) fb.classList.add("hidden");
+          setDownloadProgress(false);
+        }, 25000);
       }
     }
 
@@ -558,6 +600,10 @@
             return;
           }
           const driveId = kind === "uni" ? f.unicode_drive_id : f.shree_drive_id;
+          if (!driveId) {
+            showToast(`This ${kind === "uni" ? "Unicode" : "Shree-Dev"} file is not stored on Drive yet.`, "error");
+            return;
+          }
           const tDl0 = performance.now();
           setDownloadProgress(true, 25, "Downloading file...");
           try {
@@ -659,8 +705,9 @@
         const name = fbUser.displayName || (fbUser.email ? fbUser.email.split("@")[0] : "User");
         const email = fbUser.email || "";
         const uid = fbUser.uid;
+        const photoUrl = fbUser.photoURL || "";
         if (IS_DEMO_MODE || localPreviewBypass) {
-          const user = { user_id: "U1001", name, email, firebase_uid: uid, status: "Active" };
+          const user = { user_id: "U1001", name, email, firebase_uid: uid, photo_url: photoUrl, status: "Active" };
           saveSession(user, uid);
           enterApp(user, uid);
           return;
@@ -673,6 +720,7 @@
             firebase_uid: uid,
             email,
             name,
+            photo_url: photoUrl,
             device_id: getSingleDeviceToken(),
             single_device_lock: true,
             app_version: APP_VERSION

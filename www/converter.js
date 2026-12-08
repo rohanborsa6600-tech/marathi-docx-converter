@@ -263,6 +263,7 @@
         if (remotePatches.length) {
           for (let i = 0; i < remotePatches.length; i++) {
             const p = remotePatches[i];
+            if (p && (p.wrong === "ः" || p.wrong === "…") && String(p.right || "").includes(":")) continue;
             if (p && p.wrong && s.includes(p.wrong)) s = s.split(p.wrong).join(p.right || "");
           }
         }

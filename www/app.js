@@ -1,7 +1,7 @@
 // =========================================================================
     // 0. CLOUD & AUTO-UPDATE CONFIG
     // =========================================================================
-    const APP_VERSION = "4.0.0";
+    const APP_VERSION = "3.1.0";
     const API_URL = "https://visionadx.rohanborsa6600.workers.dev";
     const IS_DEMO_MODE = API_URL.includes("PASTE_YOUR");
     let localPreviewBypass = false;
@@ -151,6 +151,7 @@
               recursive: true
             });
           } catch (e1) {
+            // Android 11+ Scoped Storage: retry with unique suffix if file exists from another install
             const dot = safeName.lastIndexOf(".");
             const uniq = "_" + Date.now().toString().slice(-4);
             savedName = dot > 0 ? safeName.slice(0, dot) + uniq + safeName.slice(dot) : safeName + uniq;
@@ -169,6 +170,7 @@
           setTimeout(() => setDownloadProgress(false), 3200);
           return res;
         } catch (err) {
+          // Fallback to Share sheet via CACHE (works on all Android 11-16 devices without storage permission)
           if (cap.Share) {
             await shareDocxFile(blob, filename);
             return;
@@ -177,6 +179,8 @@
         }
       }
 
+      // Android WebView / APK without Filesystem plugin cannot download blob: URLs.
+      // Use direct HTTPS Drive download URL when available (works natively in Android WebView, Chrome, Safari).
       const isMobileOrWebView = /Android|iPhone|iPad|iPod|wv/i.test(navigator.userAgent || "");
       if (downloadUrl && isMobileOrWebView) {
         setDownloadProgress(true, 100, `Starting download: ${filename}`);
@@ -220,6 +224,7 @@
         a.click();
         a.remove();
 
+        // Add direct tap-to-save fallback link inside download-status-card (for iPad Safari async downloads)
         const card = document.getElementById("download-status-card");
         if (card) {
           let fb = document.getElementById("dl-fallback-link");
@@ -288,6 +293,7 @@
       await triggerDownload(blob, filename);
     }
 
+
     function compareSemVer(a, b) {
       const pa = String(a || "0").split(".").map(Number);
       const pb = String(b || "0").split(".").map(Number);
@@ -317,6 +323,8 @@
         const data = await res.json();
         if (!data.ok) throw new Error(data.error || "Server offline");
         document.getElementById("offline-gate").classList.add("hidden");
+
+
         return true;
       } catch (err) {
         reasonEl.textContent = `Unable to reach server. Please check your internet connection and retry.`;
@@ -488,7 +496,7 @@
         const convRes = await convertDocxFile(file, opts);
         const convSec = Math.max(0.05, (performance.now() - tConv0) / 1000);
         const convKbps = Math.max(1, Math.round(fileKb / convSec));
-        setConvProgress(75, `Converted • ${convKbps} KB/s`);
+        setConvProgress(55, `Converted • ${convKbps} KB/s`);
 
         const origBuf = await file.arrayBuffer();
         const fileHash = await sha256Hex(origBuf);
@@ -586,6 +594,7 @@
       });
     }
 
+    // Secure POST helper (avoids putting pin_hash in URL query strings)
     async function postApi(payload) {
       const res = await fetch(API_URL, {
         method: "POST",
@@ -807,6 +816,7 @@
           showToast("Google Sign-In SDK not loaded. Check internet connection.", "error");
           return;
         }
+        // Native Capacitor Android APK Google Sign-In (never fall back to signInWithRedirect in APK)
         if (window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform()) {
           const fbPlugin = window.Capacitor.Plugins && window.Capacitor.Plugins.FirebaseAuthentication;
           if (!fbPlugin || !fbPlugin.signInWithGoogle) {
@@ -914,6 +924,8 @@
         document.getElementById("demo-banner").classList.remove("hidden");
       });
 
+      // btn-google-signin uses inline onclick for WebView/Safari reliability
+
       if (firebaseAuth) {
         firebaseAuth.getRedirectResult().then((res) => {
           if (res && res.user) completeGoogleBackendLogin(res.user);
@@ -971,6 +983,7 @@
         }
       });
 
+      // Report Wrong Word modal controls
       const modal = document.getElementById("report-modal");
       const openBtn = document.getElementById("btn-open-report-app");
       const closeX = document.getElementById("btn-close-report-x");

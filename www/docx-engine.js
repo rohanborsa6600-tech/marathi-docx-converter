@@ -1,11 +1,12 @@
 // =========================================================================
-// DOCX XML ENGINE (Private Worker-Backed, No converter.js on GitHub)
+// DOCX XML ENGINE (Private Worker-Backed, No converter.js on GitHub) — v2.1
 // =========================================================================
 const W_NS = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
 const XML_NS = "http://www.w3.org/XML/1998/namespace";
 const SHREE_FONT_RE = /shree[-_\s]?dev|shree[-_\s]?0?\d{3,4}|shree7|shreelipi|dv_me_shree/i;
 const UNICODE_DEV_FONT_RE = /mangal|noto|kokila|aparajita|nirmala|segoe ui symbol|utsaah/i;
 const DEVANAGARI_RE = /[\u0900-\u097F]/;
+const JOINER_ONLY_RE = /^[\u200c\u200d$>©ª²«´…]+$/;
 
 function isShreeFontName(fontName) {
   return Boolean(fontName && SHREE_FONT_RE.test(fontName));
@@ -91,10 +92,13 @@ function mergeRunsInContainer(container, serializer) {
   for (const node of children) {
     if (node.nodeType === 1 && node.localName === "r" && node.namespaceURI === W_NS && isSimpleTextRun(node)) {
       const sig = getSerializedRPr(node, serializer);
-      if (prevRun && sig === prevRPrSig) {
+      const currT = node.getElementsByTagNameNS(W_NS, "t")[0];
+      const currTxt = currT ? (currT.textContent || "") : "";
+      const isSplitJoiner = Boolean(prevRun && currTxt && JOINER_ONLY_RE.test(currTxt));
+
+      if (prevRun && (sig === prevRPrSig || isSplitJoiner)) {
         const prevT = prevRun.getElementsByTagNameNS(W_NS, "t")[0];
-        const currT = node.getElementsByTagNameNS(W_NS, "t")[0];
-        prevT.textContent = (prevT.textContent || "") + (currT.textContent || "");
+        prevT.textContent = (prevT.textContent || "") + currTxt;
         if (/^\s|\s$/.test(prevT.textContent)) {
           prevT.setAttributeNS(XML_NS, "xml:space", "preserve");
         }
@@ -124,11 +128,23 @@ function splitMixedDevanagariSegments(text) {
 }
 
 function looksLikeShreeDevText(text) {
-  return /[H$][mra]|[\{\}©§±…&¶^_~À-ÿ]|Am[o¡°|}]?|B©|[QRSTN]>/i.test(text);
+  return /H\$|Am[o¡°|}]?|B©|[QRSTNLïðÅÇÈ]>|[\{\}©ª§±…¶^_~À-ÿ]|\$\$/.test(text);
 }
 
 async function convertBatchViaWorker(items, options) {
-  if (!items.length) return [];
+  const qa = {
+    ok: true,
+    totalItems: 0,
+    cleanItems: 0,
+    issueItems: 0,
+    completionPct: 100,
+    remainingPct: 0,
+    leftoverCount: 0,
+    puaCount: 0,
+    danglingRephCount: 0,
+    samples: []
+  };
+  if (!items.length) return { results: [], qa };
   const endpoint = typeof API_URL !== "undefined" ? API_URL : "https://visionadx.rohanborsa6600.workers.dev";
   const remotePatches = typeof state !== "undefined" && Array.isArray(state.remotePatches) ? state.remotePatches : [];
   const results = new Array(items.length);
@@ -142,6 +158,7 @@ async function convertBatchViaWorker(items, options) {
       body: JSON.stringify({
         action: "convert_batch",
         direction: options.direction,
+        dtpClean: options.dtpClean !== false,
         convertDigits: Boolean(options.convertDigits),
         remotePatches,
         items: slice
@@ -151,11 +168,27 @@ async function convertBatchViaWorker(items, options) {
     if (!data || !data.ok || !Array.isArray(data.results)) {
       throw new Error((data && data.error) || "Worker conversion failed");
     }
+    if (data.qa) {
+      qa.totalItems += data.qa.totalItems || 0;
+      qa.cleanItems += data.qa.cleanItems || 0;
+      qa.issueItems += data.qa.issueItems || 0;
+      qa.leftoverCount += data.qa.leftoverCount || 0;
+      qa.puaCount += data.qa.puaCount || 0;
+      qa.danglingRephCount += data.qa.danglingRephCount || 0;
+      if (Array.isArray(data.qa.samples)) {
+        for (const s of data.qa.samples) {
+          if (qa.samples.length < 5) qa.samples.push(s);
+        }
+      }
+      qa.completionPct = qa.totalItems > 0 ? Number(((qa.cleanItems / qa.totalItems) * 100).toFixed(2)) : 100;
+      qa.remainingPct = Number((100 - qa.completionPct).toFixed(2));
+      qa.ok = qa.issueItems === 0;
+    }
     for (let j = 0; j < slice.length; j++) {
       results[i + j] = data.results[j];
     }
   }
-  return results;
+  return { results, qa };
 }
 
 async function convertDocxFile(file, options) {
@@ -209,7 +242,7 @@ async function convertDocxFile(file, options) {
     const doc = parser.parseFromString(xmlStr, "application/xml");
     partsProcessed++;
 
-    if (options.mergeRuns) {
+    if (options.mergeRuns !== false) {
       const containers = [
         ...Array.from(doc.getElementsByTagNameNS(W_NS, "p")),
         ...Array.from(doc.getElementsByTagNameNS(W_NS, "hyperlink")),
@@ -294,7 +327,7 @@ async function convertDocxFile(file, options) {
     }
   }
 
-  const convertedUnique = await convertBatchViaWorker(uniqueTexts, options);
+  const { results: convertedUnique, qa } = await convertBatchViaWorker(uniqueTexts, options);
 
   for (const job of pendingJobs) {
     const idx = uniqueMap.get(job.text);
@@ -333,7 +366,7 @@ async function convertDocxFile(file, options) {
       }
     }
 
-    if (options.mergeRuns) {
+    if (options.mergeRuns !== false) {
       const containers = [
         ...Array.from(doc.getElementsByTagNameNS(W_NS, "p")),
         ...Array.from(doc.getElementsByTagNameNS(W_NS, "hyperlink")),
@@ -366,6 +399,7 @@ async function convertDocxFile(file, options) {
     runsMerged,
     runsConverted,
     elapsedMs,
-    previewSamples
+    previewSamples,
+    qa
   };
 }

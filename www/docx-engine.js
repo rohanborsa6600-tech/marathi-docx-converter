@@ -278,7 +278,7 @@ async function convertDocxFile(file, options) {
     parsedDocs.push({ path, doc });
   }
 
-  const BATCH_SIZE = 200;
+  const BATCH_SIZE = 1000;
   for (let i = 0; i < tasks.length; i += BATCH_SIZE) {
     const chunk = tasks.slice(i, i + BATCH_SIZE);
     const convertedArr = await convertBatchRemote(

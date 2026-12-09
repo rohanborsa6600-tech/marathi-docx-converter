@@ -418,6 +418,7 @@
       liveTextTimer = setTimeout(async () => {
         try {
           const convertDigits = Boolean(document.getElementById("digits-toggle")?.checked);
+          const dtpClean = document.getElementById("dtp-cleaner-toggle") ? Boolean(document.getElementById("dtp-cleaner-toggle").checked) : true;
           const res = await fetch(API_URL, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
@@ -426,6 +427,7 @@
               direction: state.direction,
               text: inp,
               convertDigits,
+              dtpClean,
               remotePatches: state.remotePatches || []
             })
           });
@@ -472,6 +474,7 @@
 
       try {
         const targetFont = document.getElementById("target-font-select").value;
+        const dtpClean = document.getElementById("dtp-cleaner-toggle") ? Boolean(document.getElementById("dtp-cleaner-toggle").checked) : true;
         const convertDigits = Boolean(document.getElementById("digits-toggle")?.checked);
         const forceShree = Boolean(document.getElementById("force-shree-toggle")?.checked);
         const opts = {
@@ -480,6 +483,7 @@
           mergeRuns: true,
           headersFooters: true,
           preserveLatin: true,
+          dtpClean,
           convertDigits,
           forceShree
         };
@@ -502,6 +506,7 @@
         setConvProgress(85, `Syncing to cloud...`);
         if (!IS_DEMO_MODE && !localPreviewBypass) {
           try {
+            const qa = convRes.qa || { ok: true, completionPct: 100, remainingPct: 0, issueItems: 0, samples: [] };
             const payload = {
               action: "upload_converted",
               user_id: state.user.user_id,
@@ -512,7 +517,12 @@
               direction: state.direction,
               file_hash: fileHash,
               unicode_base64: uniB64,
-              shree_base64: shreeB64
+              shree_base64: shreeB64,
+              qa,
+              completion_pct: qa.completionPct ?? 100,
+              remaining_pct: qa.remainingPct ?? 0,
+              qa_issue_count: qa.issueItems ?? 0,
+              qa_samples: Array.isArray(qa.samples) ? qa.samples.join(" | ") : ""
             };
             const upJson = await uploadPayloadToCloud(payload, 2);
             if (upJson && upJson.ok) {
@@ -564,7 +574,10 @@
           <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div class="min-w-0">
               <div class="font-semibold text-sm text-slate-900 truncate">${escapeHtml(r.outputName)}</div>
-              <div class="text-xs text-slate-500 mt-0.5">${Math.max(1, Math.round(r.sizeBytes / 1024))} KB • ${r.elapsedMs} ms • ${r.runsConverted} runs</div>
+              <div class="text-xs text-slate-500 mt-0.5 flex flex-wrap items-center gap-1.5">
+                <span>${Math.max(1, Math.round(r.sizeBytes / 1024))} KB • ${r.elapsedMs} ms • ${r.runsConverted} runs</span>
+                ${r.qa ? `<span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold ${r.qa.issueItems === 0 ? "bg-emerald-100 text-emerald-700" : "bg-amber-100 text-amber-800"}">${r.qa.completionPct}% Clean${r.qa.remainingPct > 0 ? ` • ${r.qa.remainingPct}% Left (${r.qa.issueItems})` : ""}</span>` : ""}
+              </div>
             </div>
             <div class="flex gap-2 shrink-0">
               <button type="button" data-idx="${i}" class="btn-dl px-4 py-2 rounded-xl liquid-btn-primary text-white text-xs font-semibold">Download</button>
@@ -948,6 +961,8 @@
         updateDirectionUI();
       });
       document.getElementById("digits-toggle").addEventListener("change", runLiveText);
+      const dtpEl = document.getElementById("dtp-cleaner-toggle");
+      if (dtpEl) dtpEl.addEventListener("change", runLiveText);
 
       const dz = document.getElementById("drop-zone");
       const fi = document.getElementById("file-input");

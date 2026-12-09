@@ -1,5 +1,5 @@
 // =========================================================================
-// DOCX XML ENGINE (Worker-Backed + Standalone Compatible - Final)
+// DOCX XML ENGINE (Private Worker-Backed, No converter.js on GitHub)
 // =========================================================================
 const W_NS = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
 const XML_NS = "http://www.w3.org/XML/1998/namespace";
@@ -9,18 +9,6 @@ const DEVANAGARI_RE = /[\u0900-\u097F]/;
 
 function isShreeFontName(fontName) {
   return Boolean(fontName && SHREE_FONT_RE.test(fontName));
-}
-
-function createXmlParser() {
-  if (typeof DOMParser !== "undefined") return new DOMParser();
-  if (typeof xmldom !== "undefined" && xmldom.DOMParser) return new xmldom.DOMParser();
-  throw new Error("DOMParser / xmldom उपलब्ध नाही");
-}
-
-function createXmlSerializer() {
-  if (typeof XMLSerializer !== "undefined") return new XMLSerializer();
-  if (typeof xmldom !== "undefined" && xmldom.XMLSerializer) return new xmldom.XMLSerializer();
-  throw new Error("XMLSerializer / xmldom उपलब्ध नाही");
 }
 
 function getRunFontNames(rEl) {
@@ -72,9 +60,7 @@ function setRunFont(doc, rEl, fontName) {
 function isSimpleTextRun(rEl) {
   for (const ch of Array.from(rEl.childNodes)) {
     if (ch.nodeType !== 1) continue;
-    if (ch.localName !== "rPr" && ch.localName !== "t") {
-      return false;
-    }
+    if (ch.localName !== "rPr" && ch.localName !== "t") return false;
   }
   return rEl.getElementsByTagNameNS(W_NS, "t").length === 1;
 }
@@ -141,19 +127,44 @@ function looksLikeShreeDevText(text) {
   return /[H$][mra]|[\{\}©§±…&¶^_~À-ÿ]|Am[o¡°|}]?|B©|[QRSTN]>/i.test(text);
 }
 
-function convertUnicodeToShreeClean(text, convertDigits) {
-  const cleaned = text.replace(/[\u2060\u200C\u200D\uFEFF]/g, "");
-  return ShreeDev7.unicodeToShree(cleaned, convertDigits)
-    .replace(/\u0944/g, "¥")
-    .replace(/\u0960/g, "G$")
-    .replace(/[\u2060\u200C\u200D\uFEFF]/g, "");
+async function convertBatchViaWorker(items, options) {
+  if (!items.length) return [];
+  const endpoint = typeof API_URL !== "undefined" ? API_URL : "https://visionadx.rohanborsa6600.workers.dev";
+  const remotePatches = typeof state !== "undefined" && Array.isArray(state.remotePatches) ? state.remotePatches : [];
+  const results = new Array(items.length);
+  const CHUNK = 500;
+
+  for (let i = 0; i < items.length; i += CHUNK) {
+    const slice = items.slice(i, i + CHUNK);
+    const resp = await fetch(endpoint, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "convert_batch",
+        direction: options.direction,
+        convertDigits: Boolean(options.convertDigits),
+        remotePatches,
+        items: slice
+      })
+    });
+    const data = await resp.json();
+    if (!data || !data.ok || !Array.isArray(data.results)) {
+      throw new Error((data && data.error) || "Worker conversion failed");
+    }
+    for (let j = 0; j < slice.length; j++) {
+      results[i + j] = data.results[j];
+    }
+  }
+  return results;
 }
 
-async function processDocxBuffer(fileName, buffer, options) {
+async function convertDocxFile(file, options) {
   const t0 = performance.now();
+  const buffer = await file.arrayBuffer();
   const zip = await JSZip.loadAsync(buffer);
-  const parser = createXmlParser();
-  const serializer = createXmlSerializer();
+
+  const parser = new DOMParser();
+  const serializer = new XMLSerializer();
 
   const partPattern = options.headersFooters
     ? /^word\/(document|header\d*|footer\d*|footnotes|endnotes|comments)\.xml$/i
@@ -190,6 +201,8 @@ async function processDocxBuffer(fileName, buffer, options) {
   }
 
   const xmlPaths = Object.keys(zip.files).filter((p) => partPattern.test(p));
+  const parsedDocs = [];
+  const pendingJobs = [];
 
   for (const path of xmlPaths) {
     const xmlStr = await zip.file(path).async("string");
@@ -240,18 +253,12 @@ async function processDocxBuffer(fileName, buffer, options) {
                 const clonedRun = rEl.cloneNode(true);
                 const clonedT = clonedRun.getElementsByTagNameNS(W_NS, "t")[0];
                 if (seg.isDev) {
-                  const converted = convertUnicodeToShreeClean(seg.text, options.convertDigits);
-                  clonedT.textContent = converted;
-                  setRunFont(doc, clonedRun, options.targetFont);
-                  if (previewSamples.length < 5 && path === "word/document.xml") {
-                    previewSamples.push({ before: seg.text.trim(), after: converted.trim() });
-                  }
-                  runsConverted++;
+                  pendingJobs.push({ doc, rEl: clonedRun, tNode: clonedT, text: seg.text, path });
                 } else {
                   clonedT.textContent = seg.text.replace(/[\u2060\u200C\u200D\uFEFF]/g, "");
-                }
-                if (/^\s|\s$/.test(clonedT.textContent)) {
-                  clonedT.setAttributeNS(XML_NS, "xml:space", "preserve");
+                  if (/^\s|\s$/.test(clonedT.textContent)) {
+                    clonedT.setAttributeNS(XML_NS, "xml:space", "preserve");
+                  }
                 }
                 parent.insertBefore(clonedRun, rEl);
               }
@@ -260,16 +267,7 @@ async function processDocxBuffer(fileName, buffer, options) {
             }
           }
 
-          const converted = convertUnicodeToShreeClean(origText, options.convertDigits);
-          tNode.textContent = converted;
-          if (/^\s|\s$/.test(converted)) {
-            tNode.setAttributeNS(XML_NS, "xml:space", "preserve");
-          }
-          setRunFont(doc, rEl, options.targetFont);
-          if (previewSamples.length < 5 && path === "word/document.xml") {
-            previewSamples.push({ before: origText.trim(), after: converted.trim() });
-          }
-          runsConverted++;
+          pendingJobs.push({ doc, rEl, tNode, text: origText, path });
         } else {
           const hasOtherExplicitFont = runFontNames.length > 0 && !hasExplicitShreeFont;
           const shouldConvert =
@@ -278,21 +276,41 @@ async function processDocxBuffer(fileName, buffer, options) {
             (options.forceShree && !DEVANAGARI_RE.test(origText) && looksLikeShreeDevText(origText));
 
           if (!shouldConvert) continue;
-
-          const converted = ShreeDev7.shreeToUnicode(origText, options.convertDigits);
-          tNode.textContent = converted;
-          if (/^\s|\s$/.test(converted)) {
-            tNode.setAttributeNS(XML_NS, "xml:space", "preserve");
-          }
-          setRunFont(doc, rEl, options.targetFont);
-          if (previewSamples.length < 5 && path === "word/document.xml") {
-            previewSamples.push({ before: origText.trim(), after: converted.trim() });
-          }
-          runsConverted++;
+          pendingJobs.push({ doc, rEl, tNode, text: origText, path });
         }
       }
     }
 
+    parsedDocs.push({ path, doc });
+  }
+
+  // Deduplicate texts to minimize network payload
+  const uniqueMap = new Map();
+  const uniqueTexts = [];
+  for (const job of pendingJobs) {
+    if (!uniqueMap.has(job.text)) {
+      uniqueMap.set(job.text, uniqueTexts.length);
+      uniqueTexts.push(job.text);
+    }
+  }
+
+  const convertedUnique = await convertBatchViaWorker(uniqueTexts, options);
+
+  for (const job of pendingJobs) {
+    const idx = uniqueMap.get(job.text);
+    const converted = convertedUnique[idx] ?? job.text;
+    job.tNode.textContent = converted;
+    if (/^\s|\s$/.test(converted)) {
+      job.tNode.setAttributeNS(XML_NS, "xml:space", "preserve");
+    }
+    setRunFont(job.doc, job.rEl, options.targetFont);
+    if (previewSamples.length < 5 && job.path === "word/document.xml") {
+      previewSamples.push({ before: job.text.trim(), after: converted.trim() });
+    }
+    runsConverted++;
+  }
+
+  for (const { path, doc } of parsedDocs) {
     if (options.direction === "s2u") {
       const allP = doc.getElementsByTagNameNS(W_NS, "p");
       for (let pi = 0; pi < allP.length; pi++) {
@@ -329,78 +347,25 @@ async function processDocxBuffer(fileName, buffer, options) {
     zip.file(path, serializer.serializeToString(doc));
   }
 
-  const outArrayBuffer = await zip.generateAsync({
-    type: "arraybuffer",
+  const outBlob = await zip.generateAsync({
+    type: "blob",
     compression: "DEFLATE",
     compressionOptions: { level: 6 }
   });
 
-  const outBlob = new Blob([outArrayBuffer], {
-    type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-  });
-
   const elapsedMs = Math.round(performance.now() - t0);
-  const baseName = fileName.replace(/\.docx$/i, "");
+  const baseName = file.name.replace(/\.docx$/i, "");
   const suffix = options.direction === "u2s" ? "_ShreeDev0708" : "_Unicode";
 
   return {
-    originalName: fileName,
+    originalName: file.name,
     outputName: `${baseName}${suffix}.docx`,
     blob: outBlob,
-    buffer: outArrayBuffer,
-    sizeBytes: outArrayBuffer.byteLength,
+    sizeBytes: outBlob.size,
     partsProcessed,
     runsMerged,
     runsConverted,
     elapsedMs,
     previewSamples
   };
-}
-
-async function convertDocxFile(file, options) {
-  const fileName = file.name || "document.docx";
-  const buffer = await file.arrayBuffer();
-
-  if (typeof Worker !== "undefined" && typeof importScripts === "undefined") {
-    try {
-      return await new Promise((resolve, reject) => {
-        const worker = new Worker("worker.js");
-        const id = Date.now() + "_" + Math.random();
-        let remotePatches = [];
-        try {
-          remotePatches = JSON.parse(localStorage.getItem("adx_remote_patch_v3") || "[]");
-        } catch {}
-
-        worker.onmessage = (e) => {
-          const data = e.data || {};
-          if (data.id !== id) return;
-          worker.terminate();
-          if (!data.ok) {
-            reject(new Error(data.error || "Worker conversion failed"));
-            return;
-          }
-          const res = data.result;
-          res.blob = new Blob([res.buffer], {
-            type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-          });
-          resolve(res);
-        };
-
-        worker.onerror = (err) => {
-          worker.terminate();
-          reject(err);
-        };
-
-        worker.postMessage(
-          { id, type: "docx", fileName, buffer, options, remotePatches },
-          [buffer]
-        );
-      });
-    } catch {
-      const fallbackBuf = await file.arrayBuffer();
-      return processDocxBuffer(fileName, fallbackBuf, options);
-    }
-  }
-
-  return processDocxBuffer(fileName, buffer, options);
 }

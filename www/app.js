@@ -1,14 +1,3 @@
-window.addEventListener("error", function (ev) {
-  var b = document.getElementById("js-err-banner");
-  if (!b) {
-    b = document.createElement("div");
-    b.id = "js-err-banner";
-    b.style.cssText = "position:fixed;top:8px;left:8px;right:8px;z-index:99999;background:#fee2e2;color:#991b1b;padding:8px 12px;border-radius:10px;font-size:12px;font-family:monospace;border:1px solid #fca5a5;";
-    (document.body || document.documentElement).appendChild(b);
-  }
-  b.textContent = "JS Error: " + (ev.message || "Script error") + (ev.lineno ? " (line " + ev.lineno + ")" : "");
-});
-
 // =========================================================================
     // 0. CLOUD & AUTO-UPDATE CONFIG
     // =========================================================================
@@ -429,24 +418,21 @@ window.addEventListener("error", function (ev) {
       liveTextTimer = setTimeout(async () => {
         try {
           const convertDigits = Boolean(document.getElementById("digits-toggle")?.checked);
-          const dtpCleaner = Boolean(document.getElementById("dtp-cleaner-toggle")?.checked);
           const res = await fetch(API_URL, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
-              action: "convert_batch",
+              action: "convert_text",
               direction: state.direction,
+              text: inp,
               convertDigits,
-              dtpCleaner,
-              texts: [inp]
+              remotePatches: state.remotePatches || []
             })
           });
           const data = await res.json();
-          if (data && data.ok && Array.isArray(data.texts)) {
-            outEl.value = data.texts[0] || "";
-          }
+          if (data && data.ok) outEl.value = data.result || "";
         } catch {}
-      }, 300);
+      }, 250);
     }
 
     async function uploadPayloadToCloud(payload, retries = 2) {
@@ -489,16 +475,13 @@ window.addEventListener("error", function (ev) {
         const convertDigits = Boolean(document.getElementById("digits-toggle")?.checked);
         const forceShree = Boolean(document.getElementById("force-shree-toggle")?.checked);
         const opts = {
-          apiUrl: API_URL,
           direction: state.direction,
           targetFont,
           mergeRuns: true,
           headersFooters: true,
           preserveLatin: true,
           convertDigits,
-          forceShree,
-          dtpCleaner: Boolean(document.getElementById("dtp-cleaner-toggle")?.checked),
-          onProgress: (p) => setConvProgress(25 + Math.round(p * 0.45), `Converting on server... (${p}%)`)
+          forceShree
         };
 
         const tConv0 = performance.now();
@@ -739,12 +722,12 @@ window.addEventListener("error", function (ev) {
     }
 
     async function syncRemoteJodaksharPatch() {
-      if (IS_DEMO_MODE || typeof ShreeDev7 === "undefined") return;
+      if (IS_DEMO_MODE) return;
       try {
         const res = await fetch(`${API_URL}?action=get_patch&_t=${Date.now()}`, { redirect: "follow" });
         const data = await res.json();
         if (data && data.ok && Array.isArray(data.rules)) {
-          ShreeDev7.setRemotePatches(data.rules);
+          state.remotePatches = data.rules;
         }
       } catch {}
     }

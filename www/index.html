@@ -15,7 +15,19 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+Devanagari:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=4.2" />
+  <script>
+    window.addEventListener("error", function (ev) {
+      var b = document.getElementById("js-err-banner");
+      if (!b) {
+        b = document.createElement("div");
+        b.id = "js-err-banner";
+        b.style.cssText = "position:fixed;top:8px;left:8px;right:8px;z-index:99999;background:#fee2e2;color:#991b1b;padding:8px 12px;border-radius:10px;font-size:12px;font-family:monospace;border:1px solid #fca5a5;";
+        (document.body || document.documentElement).appendChild(b);
+      }
+      b.textContent = "JS Error: " + (ev.message || "Script error") + (ev.lineno ? " (line " + ev.lineno + ")" : "");
+    });
+  </script>
+  <link rel="stylesheet" href="style.css?v=3.9" />
 </head>
 <body class="min-h-screen antialiased">
   <div id="toast-container" class="pointer-events-none fixed bottom-5 right-4 left-4 sm:left-auto z-50 flex flex-col gap-2 sm:max-w-sm"></div>
@@ -334,7 +346,7 @@
     </footer>
   </div>
 
-  <script src="docx-engine.js?v=4.2"></script>
-  <script src="app.js?v=4.2"></script>
+  <script src="docx-engine.js?v=3.9"></script>
+  <script src="app.js?v=3.9"></script>
 </body>
 </html>

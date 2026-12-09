@@ -1,3 +1,14 @@
+window.addEventListener("error", function (ev) {
+  var b = document.getElementById("js-err-banner");
+  if (!b) {
+    b = document.createElement("div");
+    b.id = "js-err-banner";
+    b.style.cssText = "position:fixed;top:8px;left:8px;right:8px;z-index:99999;background:#fee2e2;color:#991b1b;padding:8px 12px;border-radius:10px;font-size:12px;font-family:monospace;border:1px solid #fca5a5;";
+    (document.body || document.documentElement).appendChild(b);
+  }
+  b.textContent = "JS Error: " + (ev.message || "Script error") + (ev.lineno ? " (line " + ev.lineno + ")" : "");
+});
+
 // =========================================================================
     // 0. CLOUD & AUTO-UPDATE CONFIG
     // =========================================================================

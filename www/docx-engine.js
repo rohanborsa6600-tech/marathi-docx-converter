@@ -25,6 +25,7 @@ function getRunFontNames(rEl) {
 }
 
 function setRunFont(doc, rEl, fontName) {
+  const hadBoldFontName = getRunFontNames(rEl).some((n) => /\b(bold|black|heavy|semibold|demibold)\b/i.test(n));
   let rPr = null;
   for (const ch of rEl.childNodes) {
     if (ch.nodeType === 1 && ch.localName === "rPr" && ch.namespaceURI === W_NS) {
@@ -53,6 +54,24 @@ function setRunFont(doc, rEl, fontName) {
   rFonts.removeAttributeNS(W_NS, "asciiTheme");
   rFonts.removeAttributeNS(W_NS, "hAnsiTheme");
   rFonts.removeAttributeNS(W_NS, "cstheme");
+  if (hadBoldFontName) {
+    let hasB = false;
+    let hasBCs = false;
+    for (const ch of rPr.childNodes) {
+      if (ch.nodeType === 1 && ch.namespaceURI === W_NS) {
+        if (ch.localName === "b") hasB = true;
+        if (ch.localName === "bCs") hasBCs = true;
+      }
+    }
+    if (!hasB) {
+      const bEl = doc.createElementNS(W_NS, "w:b");
+      rPr.insertBefore(bEl, rFonts.nextSibling);
+    }
+    if (!hasBCs) {
+      const bCsEl = doc.createElementNS(W_NS, "w:bCs");
+      rPr.insertBefore(bCsEl, rFonts.nextSibling);
+    }
+  }
 }
 
 function isSimpleTextRun(rEl) {

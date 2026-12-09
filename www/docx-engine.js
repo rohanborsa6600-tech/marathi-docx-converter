@@ -1,5 +1,5 @@
 // =========================================================================
-// DOCX XML ENGINE (Private Worker-Backed, No converter.js on GitHub) — v2.1
+// DOCX XML ENGINE (Private Worker-Backed, No converter.js on GitHub) — v2.2
 // =========================================================================
 const W_NS = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
 const XML_NS = "http://www.w3.org/XML/1998/namespace";
@@ -75,6 +75,17 @@ function getSerializedRPr(rEl, serializer) {
   return "";
 }
 
+const DEV_LEADING_MARK_RE = /^([\u0900-\u0903\u093A-\u094F\u0951-\u0957\u0962\u0963]+)(.*)$/s;
+const SHREE_LEADING_MARK_RE = /^([\u200c\u200d$>©ª²«´…m¡°|}]+)(.*)$/s;
+
+function normalizeSplitVowels(s) {
+  return s
+    .replace(/अाे/g, "ओ")
+    .replace(/अाै/g, "औ")
+    .replace(/अा/g, "आ")
+    .replace(/एे/g, "ऐ");
+}
+
 function mergeRunsInContainer(container, serializer) {
   let mergedCount = 0;
   const proofErrs = [];
@@ -98,7 +109,7 @@ function mergeRunsInContainer(container, serializer) {
 
       if (prevRun && (sig === prevRPrSig || isSplitJoiner)) {
         const prevT = prevRun.getElementsByTagNameNS(W_NS, "t")[0];
-        prevT.textContent = (prevT.textContent || "") + currTxt;
+        prevT.textContent = normalizeSplitVowels((prevT.textContent || "") + currTxt);
         if (/^\s|\s$/.test(prevT.textContent)) {
           prevT.setAttributeNS(XML_NS, "xml:space", "preserve");
         }
@@ -106,6 +117,43 @@ function mergeRunsInContainer(container, serializer) {
         mergedCount++;
         continue;
       }
+
+      if (prevRun && currTxt) {
+        const prevT = prevRun.getElementsByTagNameNS(W_NS, "t")[0];
+        const prevText = prevT ? (prevT.textContent || "") : "";
+        let pulled = false;
+
+        if (/[\u0900-\u097F]$/.test(prevText)) {
+          const m = currTxt.match(DEV_LEADING_MARK_RE);
+          if (m) {
+            prevT.textContent = normalizeSplitVowels(prevText + m[1]);
+            currT.textContent = m[2];
+            pulled = true;
+          }
+        } else if (prevText && !/\s$/.test(prevText) && (getRunFontNames(prevRun).some(isShreeFontName) || looksLikeShreeDevText(prevText))) {
+          const m = currTxt.match(SHREE_LEADING_MARK_RE);
+          if (m) {
+            prevT.textContent = prevText + m[1];
+            currT.textContent = m[2];
+            pulled = true;
+          }
+        }
+
+        if (pulled) {
+          if (/^\s|\s$/.test(prevT.textContent)) {
+            prevT.setAttributeNS(XML_NS, "xml:space", "preserve");
+          }
+          if (!currT.textContent) {
+            container.removeChild(node);
+            mergedCount++;
+            continue;
+          }
+          if (/^\s|\s$/.test(currT.textContent)) {
+            currT.setAttributeNS(XML_NS, "xml:space", "preserve");
+          }
+        }
+      }
+
       prevRun = node;
       prevRPrSig = sig;
     } else if (node.nodeType === 1) {

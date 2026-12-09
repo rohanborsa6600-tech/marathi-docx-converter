@@ -1,13 +1,26 @@
 // =========================================================================
-// 2. DOCX XML ENGINE (JSZip + DOMParser + Server-Side Batch Conversion)
+// DOCX XML ENGINE (Worker-Backed + Standalone Compatible - Final)
 // =========================================================================
 const W_NS = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
 const XML_NS = "http://www.w3.org/XML/1998/namespace";
 const SHREE_FONT_RE = /shree[-_\s]?dev|shree[-_\s]?0?\d{3,4}|shree7|shreelipi|dv_me_shree/i;
+const UNICODE_DEV_FONT_RE = /mangal|noto|kokila|aparajita|nirmala|segoe ui symbol|utsaah/i;
 const DEVANAGARI_RE = /[\u0900-\u097F]/;
 
 function isShreeFontName(fontName) {
   return Boolean(fontName && SHREE_FONT_RE.test(fontName));
+}
+
+function createXmlParser() {
+  if (typeof DOMParser !== "undefined") return new DOMParser();
+  if (typeof xmldom !== "undefined" && xmldom.DOMParser) return new xmldom.DOMParser();
+  throw new Error("DOMParser / xmldom उपलब्ध नाही");
+}
+
+function createXmlSerializer() {
+  if (typeof XMLSerializer !== "undefined") return new XMLSerializer();
+  if (typeof xmldom !== "undefined" && xmldom.XMLSerializer) return new xmldom.XMLSerializer();
+  throw new Error("XMLSerializer / xmldom उपलब्ध नाही");
 }
 
 function getRunFontNames(rEl) {
@@ -25,9 +38,8 @@ function getRunFontNames(rEl) {
 }
 
 function setRunFont(doc, rEl, fontName) {
-  const hadBoldFontName = getRunFontNames(rEl).some((n) => /\b(bold|black|heavy|semibold|demibold)\b/i.test(n));
   let rPr = null;
-  for (const ch of rEl.childNodes) {
+  for (const ch of Array.from(rEl.childNodes)) {
     if (ch.nodeType === 1 && ch.localName === "rPr" && ch.namespaceURI === W_NS) {
       rPr = ch;
       break;
@@ -38,7 +50,7 @@ function setRunFont(doc, rEl, fontName) {
     rEl.insertBefore(rPr, rEl.firstChild);
   }
   let rFonts = null;
-  for (const ch of rPr.childNodes) {
+  for (const ch of Array.from(rPr.childNodes)) {
     if (ch.nodeType === 1 && ch.localName === "rFonts" && ch.namespaceURI === W_NS) {
       rFonts = ch;
       break;
@@ -51,39 +63,24 @@ function setRunFont(doc, rEl, fontName) {
   rFonts.setAttributeNS(W_NS, "w:ascii", fontName);
   rFonts.setAttributeNS(W_NS, "w:hAnsi", fontName);
   rFonts.setAttributeNS(W_NS, "w:cs", fontName);
+  rFonts.setAttributeNS(W_NS, "w:eastAsia", fontName);
   rFonts.removeAttributeNS(W_NS, "asciiTheme");
   rFonts.removeAttributeNS(W_NS, "hAnsiTheme");
   rFonts.removeAttributeNS(W_NS, "cstheme");
-  if (hadBoldFontName) {
-    let hasB = false;
-    let hasBCs = false;
-    for (const ch of rPr.childNodes) {
-      if (ch.nodeType === 1 && ch.namespaceURI === W_NS) {
-        if (ch.localName === "b") hasB = true;
-        if (ch.localName === "bCs") hasBCs = true;
-      }
-    }
-    if (!hasB) {
-      const bEl = doc.createElementNS(W_NS, "w:b");
-      rPr.insertBefore(bEl, rFonts.nextSibling);
-    }
-    if (!hasBCs) {
-      const bCsEl = doc.createElementNS(W_NS, "w:bCs");
-      rPr.insertBefore(bCsEl, rFonts.nextSibling);
-    }
-  }
 }
 
 function isSimpleTextRun(rEl) {
-  for (const ch of rEl.childNodes) {
+  for (const ch of Array.from(rEl.childNodes)) {
     if (ch.nodeType !== 1) continue;
-    if (ch.localName !== "rPr" && ch.localName !== "t") return false;
+    if (ch.localName !== "rPr" && ch.localName !== "t") {
+      return false;
+    }
   }
   return rEl.getElementsByTagNameNS(W_NS, "t").length === 1;
 }
 
 function getSerializedRPr(rEl, serializer) {
-  for (const ch of rEl.childNodes) {
+  for (const ch of Array.from(rEl.childNodes)) {
     if (ch.nodeType === 1 && ch.localName === "rPr" && ch.namespaceURI === W_NS) {
       return serializer.serializeToString(ch);
     }
@@ -94,7 +91,7 @@ function getSerializedRPr(rEl, serializer) {
 function mergeRunsInContainer(container, serializer) {
   let mergedCount = 0;
   const proofErrs = [];
-  for (const ch of container.childNodes) {
+  for (const ch of Array.from(container.childNodes)) {
     if (ch.nodeType === 1 && ch.localName === "proofErr" && ch.namespaceURI === W_NS) {
       proofErrs.push(ch);
     }
@@ -144,42 +141,19 @@ function looksLikeShreeDevText(text) {
   return /[H$][mra]|[\{\}©§±…&¶^_~À-ÿ]|Am[o¡°|}]?|B©|[QRSTN]>/i.test(text);
 }
 
-async function convertBatchRemote(apiUrl, texts, options, retries = 2) {
-  const payload = JSON.stringify({
-    action: "convert_batch",
-    direction: options.direction,
-    convertDigits: Boolean(options.convertDigits),
-    dtpCleaner: options.dtpCleaner !== false,
-    texts
-  });
-
-  for (let attempt = 0; attempt <= retries; attempt++) {
-    try {
-      const res = await fetch(apiUrl, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: payload
-      });
-      const data = await res.json();
-      if (data && data.ok && Array.isArray(data.texts)) {
-        return data.texts;
-      }
-      throw new Error((data && data.error) || "Server conversion failed");
-    } catch (err) {
-      if (attempt === retries) throw err;
-      await new Promise((r) => setTimeout(r, 700 * (attempt + 1)));
-    }
-  }
+function convertUnicodeToShreeClean(text, convertDigits) {
+  const cleaned = text.replace(/[\u2060\u200C\u200D\uFEFF]/g, "");
+  return ShreeDev7.unicodeToShree(cleaned, convertDigits)
+    .replace(/\u0944/g, "¥")
+    .replace(/\u0960/g, "G$")
+    .replace(/[\u2060\u200C\u200D\uFEFF]/g, "");
 }
 
-async function convertDocxFile(file, options) {
+async function processDocxBuffer(fileName, buffer, options) {
   const t0 = performance.now();
-  const buffer = await file.arrayBuffer();
   const zip = await JSZip.loadAsync(buffer);
-
-  const parser = new DOMParser();
-  const serializer = new XMLSerializer();
-  const apiUrl = options.apiUrl || (typeof API_URL !== "undefined" ? API_URL : "");
+  const parser = createXmlParser();
+  const serializer = createXmlSerializer();
 
   const partPattern = options.headersFooters
     ? /^word\/(document|header\d*|footer\d*|footnotes|endnotes|comments)\.xml$/i
@@ -198,14 +172,15 @@ async function convertDocxFile(file, options) {
     const rFontsList = stylesDoc.getElementsByTagNameNS(W_NS, "rFonts");
     let stylesModified = false;
     for (const rf of Array.from(rFontsList)) {
-      for (const attr of ["ascii", "hAnsi", "cs"]) {
+      for (const attr of ["ascii", "hAnsi", "cs", "eastAsia"]) {
         const val = rf.getAttributeNS(W_NS, attr) || rf.getAttribute("w:" + attr);
-        if (val && isShreeFontName(val)) {
-          docHasDefaultShreeFont = true;
-          if (options.direction === "s2u") {
-            rf.setAttributeNS(W_NS, "w:" + attr, options.targetFont);
-            stylesModified = true;
-          }
+        if (val && isShreeFontName(val)) docHasDefaultShreeFont = true;
+        if (
+          (options.direction === "s2u" && val && isShreeFontName(val)) ||
+          (options.direction === "u2s" && val && UNICODE_DEV_FONT_RE.test(val))
+        ) {
+          rf.setAttributeNS(W_NS, "w:" + attr, options.targetFont);
+          stylesModified = true;
         }
       }
     }
@@ -215,8 +190,6 @@ async function convertDocxFile(file, options) {
   }
 
   const xmlPaths = Object.keys(zip.files).filter((p) => partPattern.test(p));
-  const parsedDocs = [];
-  const tasks = [];
 
   for (const path of xmlPaths) {
     const xmlStr = await zip.file(path).async("string");
@@ -252,9 +225,14 @@ async function convertDocxFile(file, options) {
         }
 
         if (options.direction === "u2s") {
-          if (!DEVANAGARI_RE.test(origText)) continue;
+          if (!DEVANAGARI_RE.test(origText)) {
+            if (/[\u2060\u200C\u200D\uFEFF]/.test(origText)) {
+              tNode.textContent = origText.replace(/[\u2060\u200C\u200D\uFEFF]/g, "");
+            }
+            continue;
+          }
 
-          if (options.preserveLatin && /[^\u0900-\u097F\s0-9.,;:!?'"()\-\u2014\u2013/&\[\]]/.test(origText)) {
+          if (options.preserveLatin && /[^\u0900-\u097F\s0-9.,;:!?'"()\-\u2014\u2013/&\[\]\u2060\u200C\u200D]/.test(origText)) {
             const segments = splitMixedDevanagariSegments(origText);
             if (segments.length > 1 && tNodes.length === 1) {
               const parent = rEl.parentNode;
@@ -262,13 +240,18 @@ async function convertDocxFile(file, options) {
                 const clonedRun = rEl.cloneNode(true);
                 const clonedT = clonedRun.getElementsByTagNameNS(W_NS, "t")[0];
                 if (seg.isDev) {
+                  const converted = convertUnicodeToShreeClean(seg.text, options.convertDigits);
+                  clonedT.textContent = converted;
                   setRunFont(doc, clonedRun, options.targetFont);
-                  tasks.push({ tNode: clonedT, origText: seg.text, isSampleDoc: path === "word/document.xml" });
-                } else {
-                  clonedT.textContent = seg.text;
-                  if (/^\s|\s$/.test(clonedT.textContent)) {
-                    clonedT.setAttributeNS(XML_NS, "xml:space", "preserve");
+                  if (previewSamples.length < 5 && path === "word/document.xml") {
+                    previewSamples.push({ before: seg.text.trim(), after: converted.trim() });
                   }
+                  runsConverted++;
+                } else {
+                  clonedT.textContent = seg.text.replace(/[\u2060\u200C\u200D\uFEFF]/g, "");
+                }
+                if (/^\s|\s$/.test(clonedT.textContent)) {
+                  clonedT.setAttributeNS(XML_NS, "xml:space", "preserve");
                 }
                 parent.insertBefore(clonedRun, rEl);
               }
@@ -277,8 +260,16 @@ async function convertDocxFile(file, options) {
             }
           }
 
+          const converted = convertUnicodeToShreeClean(origText, options.convertDigits);
+          tNode.textContent = converted;
+          if (/^\s|\s$/.test(converted)) {
+            tNode.setAttributeNS(XML_NS, "xml:space", "preserve");
+          }
           setRunFont(doc, rEl, options.targetFont);
-          tasks.push({ tNode, origText, isSampleDoc: path === "word/document.xml" });
+          if (previewSamples.length < 5 && path === "word/document.xml") {
+            previewSamples.push({ before: origText.trim(), after: converted.trim() });
+          }
+          runsConverted++;
         } else {
           const hasOtherExplicitFont = runFontNames.length > 0 && !hasExplicitShreeFont;
           const shouldConvert =
@@ -288,40 +279,20 @@ async function convertDocxFile(file, options) {
 
           if (!shouldConvert) continue;
 
+          const converted = ShreeDev7.shreeToUnicode(origText, options.convertDigits);
+          tNode.textContent = converted;
+          if (/^\s|\s$/.test(converted)) {
+            tNode.setAttributeNS(XML_NS, "xml:space", "preserve");
+          }
           setRunFont(doc, rEl, options.targetFont);
-          tasks.push({ tNode, origText, isSampleDoc: path === "word/document.xml" });
+          if (previewSamples.length < 5 && path === "word/document.xml") {
+            previewSamples.push({ before: origText.trim(), after: converted.trim() });
+          }
+          runsConverted++;
         }
       }
     }
 
-    parsedDocs.push({ path, doc });
-  }
-
-  const BATCH_SIZE = 1000;
-  for (let i = 0; i < tasks.length; i += BATCH_SIZE) {
-    const chunk = tasks.slice(i, i + BATCH_SIZE);
-    const convertedArr = await convertBatchRemote(
-      apiUrl,
-      chunk.map((item) => item.origText),
-      options
-    );
-    for (let j = 0; j < chunk.length; j++) {
-      const converted = convertedArr[j] ?? chunk[j].origText;
-      chunk[j].tNode.textContent = converted;
-      if (/^\s|\s$/.test(converted)) {
-        chunk[j].tNode.setAttributeNS(XML_NS, "xml:space", "preserve");
-      }
-      if (previewSamples.length < 5 && chunk[j].isSampleDoc) {
-        previewSamples.push({ before: chunk[j].origText.trim(), after: converted.trim() });
-      }
-      runsConverted++;
-    }
-    if (typeof options.onProgress === "function") {
-      options.onProgress(Math.min(100, Math.round(((i + chunk.length) / Math.max(1, tasks.length)) * 100)));
-    }
-  }
-
-  for (const { path, doc } of parsedDocs) {
     if (options.direction === "s2u") {
       const allP = doc.getElementsByTagNameNS(W_NS, "p");
       for (let pi = 0; pi < allP.length; pi++) {
@@ -343,28 +314,93 @@ async function convertDocxFile(file, options) {
         }
       }
     }
+
+    if (options.mergeRuns) {
+      const containers = [
+        ...Array.from(doc.getElementsByTagNameNS(W_NS, "p")),
+        ...Array.from(doc.getElementsByTagNameNS(W_NS, "hyperlink")),
+        ...Array.from(doc.getElementsByTagNameNS(W_NS, "ins"))
+      ];
+      for (const c of containers) {
+        runsMerged += mergeRunsInContainer(c, serializer);
+      }
+    }
+
     zip.file(path, serializer.serializeToString(doc));
   }
 
-  const outBlob = await zip.generateAsync({
-    type: "blob",
+  const outArrayBuffer = await zip.generateAsync({
+    type: "arraybuffer",
     compression: "DEFLATE",
     compressionOptions: { level: 6 }
   });
 
+  const outBlob = new Blob([outArrayBuffer], {
+    type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+  });
+
   const elapsedMs = Math.round(performance.now() - t0);
-  const baseName = file.name.replace(/\.docx$/i, "");
+  const baseName = fileName.replace(/\.docx$/i, "");
   const suffix = options.direction === "u2s" ? "_ShreeDev0708" : "_Unicode";
 
   return {
-    originalName: file.name,
+    originalName: fileName,
     outputName: `${baseName}${suffix}.docx`,
     blob: outBlob,
-    sizeBytes: outBlob.size,
+    buffer: outArrayBuffer,
+    sizeBytes: outArrayBuffer.byteLength,
     partsProcessed,
     runsMerged,
     runsConverted,
     elapsedMs,
     previewSamples
   };
+}
+
+async function convertDocxFile(file, options) {
+  const fileName = file.name || "document.docx";
+  const buffer = await file.arrayBuffer();
+
+  if (typeof Worker !== "undefined" && typeof importScripts === "undefined") {
+    try {
+      return await new Promise((resolve, reject) => {
+        const worker = new Worker("worker.js");
+        const id = Date.now() + "_" + Math.random();
+        let remotePatches = [];
+        try {
+          remotePatches = JSON.parse(localStorage.getItem("adx_remote_patch_v3") || "[]");
+        } catch {}
+
+        worker.onmessage = (e) => {
+          const data = e.data || {};
+          if (data.id !== id) return;
+          worker.terminate();
+          if (!data.ok) {
+            reject(new Error(data.error || "Worker conversion failed"));
+            return;
+          }
+          const res = data.result;
+          res.blob = new Blob([res.buffer], {
+            type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+          });
+          resolve(res);
+        };
+
+        worker.onerror = (err) => {
+          worker.terminate();
+          reject(err);
+        };
+
+        worker.postMessage(
+          { id, type: "docx", fileName, buffer, options, remotePatches },
+          [buffer]
+        );
+      });
+    } catch {
+      const fallbackBuf = await file.arrayBuffer();
+      return processDocxBuffer(fileName, fallbackBuf, options);
+    }
+  }
+
+  return processDocxBuffer(fileName, buffer, options);
 }

@@ -1,5 +1,5 @@
 // =========================================================================
-// DOCX XML ENGINE (Private Worker-Backed, No converter.js on GitHub) — v2.2
+// DOCX XML ENGINE (Private Worker-Backed, No converter.js on GitHub) — v2.3
 // =========================================================================
 const W_NS = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
 const XML_NS = "http://www.w3.org/XML/1998/namespace";
@@ -95,6 +95,11 @@ function mergeRunsInContainer(container, serializer) {
     }
   }
   for (const pe of proofErrs) container.removeChild(pe);
+
+  // Remove Word's soft <w:lastRenderedPageBreak/> hints inside runs so split words/matras can merge cleanly
+  for (const lpb of Array.from(container.getElementsByTagNameNS(W_NS, "lastRenderedPageBreak"))) {
+    if (lpb.parentNode) lpb.parentNode.removeChild(lpb);
+  }
 
   let prevRun = null;
   let prevRPrSig = null;

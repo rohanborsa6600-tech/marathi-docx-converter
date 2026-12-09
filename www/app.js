@@ -1,7 +1,7 @@
 // =========================================================================
     // 0. CLOUD & AUTO-UPDATE CONFIG
     // =========================================================================
-    const APP_VERSION = "3.1.0";
+    const APP_VERSION = "4.0.0";
     const API_URL = "https://visionadx.rohanborsa6600.workers.dev";
     const IS_DEMO_MODE = API_URL.includes("PASTE_YOUR");
     let localPreviewBypass = false;

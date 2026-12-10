@@ -151,7 +151,6 @@
               recursive: true
             });
           } catch (e1) {
-            // Android 11+ Scoped Storage: retry with unique suffix if file exists from another install
             const dot = safeName.lastIndexOf(".");
             const uniq = "_" + Date.now().toString().slice(-4);
             savedName = dot > 0 ? safeName.slice(0, dot) + uniq + safeName.slice(dot) : safeName + uniq;
@@ -170,7 +169,6 @@
           setTimeout(() => setDownloadProgress(false), 3200);
           return res;
         } catch (err) {
-          // Fallback to Share sheet via CACHE (works on all Android 11-16 devices without storage permission)
           if (cap.Share) {
             await shareDocxFile(blob, filename);
             return;
@@ -179,8 +177,6 @@
         }
       }
 
-      // Android WebView / APK without Filesystem plugin cannot download blob: URLs.
-      // Use direct HTTPS Drive download URL when available (works natively in Android WebView, Chrome, Safari).
       const isMobileOrWebView = /Android|iPhone|iPad|iPod|wv/i.test(navigator.userAgent || "");
       if (downloadUrl && isMobileOrWebView) {
         setDownloadProgress(true, 100, `Starting download: ${filename}`);
@@ -224,7 +220,6 @@
         a.click();
         a.remove();
 
-        // Add direct tap-to-save fallback link inside download-status-card (for iPad Safari async downloads)
         const card = document.getElementById("download-status-card");
         if (card) {
           let fb = document.getElementById("dl-fallback-link");
@@ -293,7 +288,6 @@
       await triggerDownload(blob, filename);
     }
 
-
     function compareSemVer(a, b) {
       const pa = String(a || "0").split(".").map(Number);
       const pb = String(b || "0").split(".").map(Number);
@@ -323,8 +317,6 @@
         const data = await res.json();
         if (!data.ok) throw new Error(data.error || "Server offline");
         document.getElementById("offline-gate").classList.add("hidden");
-
-
         return true;
       } catch (err) {
         reasonEl.textContent = `Unable to reach server. Please check your internet connection and retry.`;
@@ -447,6 +439,7 @@
           });
           const upJson = await upRes.json();
           if (upJson && upJson.ok) return upJson;
+          throw new Error((upJson && upJson.error) || `Server error (${upRes.status})`);
         } catch (err) {
           if (attempt === retries) throw err;
           await new Promise((r) => setTimeout(r, 900 * (attempt + 1)));
@@ -504,6 +497,7 @@
         const shreeB64 = state.direction === "u2s" ? convB64 : origB64;
 
         setConvProgress(85, `Syncing to cloud...`);
+        let syncFailedMsg = "";
         if (!IS_DEMO_MODE && !localPreviewBypass) {
           try {
             const qa = convRes.qa || { ok: true, completionPct: 100, remainingPct: 0, issueItems: 0, samples: [] };
@@ -531,8 +525,9 @@
                 convRes.downloadUrl = "https://drive.google.com/uc?export=download&id=" + encodeURIComponent(convRes.driveId);
               }
             }
-          } catch {
-            showToast("File converted, but cloud sync failed.", "info");
+          } catch (syncErr) {
+            syncFailedMsg = (syncErr && syncErr.message) ? syncErr.message : "Cloud sync failed";
+            showToast("Sync Error: " + syncFailedMsg, "error");
           }
         } else {
           state.demoFiles.unshift({
@@ -546,10 +541,10 @@
           });
         }
 
-        setConvProgress(100, "File converted successfully!");
+        setConvProgress(100, syncFailedMsg ? `Converted (Sync Error: ${syncFailedMsg})` : "File converted successfully!");
         state.results.unshift(convRes);
         renderResults();
-        showToast("File converted successfully!", "success");
+        if (!syncFailedMsg) showToast("File converted & synced!", "success");
       } catch (err) {
         showToast(err.message || "Error converting file", "error");
       } finally {
@@ -601,7 +596,6 @@
       });
     }
 
-    // Secure POST helper (avoids putting pin_hash in URL query strings)
     async function postApi(payload) {
       const res = await fetch(API_URL, {
         method: "POST",
@@ -823,7 +817,6 @@
           showToast("Google Sign-In SDK not loaded. Check internet connection.", "error");
           return;
         }
-        // Native Capacitor Android APK Google Sign-In (never fall back to signInWithRedirect in APK)
         if (window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform()) {
           const fbPlugin = window.Capacitor.Plugins && window.Capacitor.Plugins.FirebaseAuthentication;
           if (!fbPlugin || !fbPlugin.signInWithGoogle) {
@@ -931,8 +924,6 @@
         document.getElementById("demo-banner").classList.remove("hidden");
       });
 
-      // btn-google-signin uses inline onclick for WebView/Safari reliability
-
       if (firebaseAuth) {
         firebaseAuth.getRedirectResult().then((res) => {
           if (res && res.user) completeGoogleBackendLogin(res.user);
@@ -992,7 +983,6 @@
         }
       });
 
-      // Report Wrong Word modal controls
       const modal = document.getElementById("report-modal");
       const openBtn = document.getElementById("btn-open-report-app");
       const closeX = document.getElementById("btn-close-report-x");

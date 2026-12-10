@@ -1157,6 +1157,73 @@
       }
     }
 
+
+    function showWhatsNewModal(force = false) {
+      try {
+        const seenVer = localStorage.getItem("adx_whats_new_seen");
+        if (!force && seenVer === APP_VERSION) return;
+
+        let modal = document.getElementById("whats-new-modal");
+        if (!modal) {
+          modal = document.createElement("div");
+          modal.id = "whats-new-modal";
+          modal.className = "fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm";
+          modal.innerHTML = `
+            <div class="w-full max-w-lg rounded-[28px] bg-white/95 backdrop-blur-xl border border-white/80 shadow-2xl p-5 sm:p-6 text-slate-800 max-h-[88vh] overflow-y-auto">
+              <div class="flex items-start justify-between gap-3 mb-4">
+                <div>
+                  <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-indigo-100 text-indigo-700 mb-1.5">NEW UPDATE • v${APP_VERSION}</span>
+                  <h3 class="text-lg sm:text-xl font-extrabold text-slate-900">What&apos;s New in Marathi DOCX Converter</h3>
+                  <p class="text-xs text-slate-500 mt-0.5">Everything upgraded for faster, smoother conversions.</p>
+                </div>
+                <button id="btn-close-whats-new-x" type="button" class="p-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 text-sm font-bold leading-none">&times;</button>
+              </div>
+
+              <div class="space-y-2.5 text-xs sm:text-sm">
+                <div class="p-3 rounded-2xl bg-indigo-50/70 border border-indigo-100">
+                  <div class="font-bold text-indigo-900">1. 5-File Non-Blocking Queue</div>
+                  <p class="text-slate-600 text-xs mt-0.5">Select up to 5 .docx files at once and keep adding more while converting—processed cleanly one by one.</p>
+                </div>
+                <div class="p-3 rounded-2xl bg-sky-50/70 border border-sky-100">
+                  <div class="font-bold text-sky-900">2. Auto Font Direction Detection</div>
+                  <p class="text-slate-600 text-xs mt-0.5">Automatically detects Unicode vs. SHREE-DEV7-0708 from your document styles and text.</p>
+                </div>
+                <div class="p-3 rounded-2xl bg-emerald-50/70 border border-emerald-100">
+                  <div class="font-bold text-emerald-900">3. Live Net Speed &amp; Detailed Progress</div>
+                  <p class="text-slate-600 text-xs mt-0.5">Track live network speed, conversion rate (runs/s), cache hits, elapsed time, ETA, and upcoming queue items.</p>
+                </div>
+                <div class="p-3 rounded-2xl bg-amber-50/70 border border-amber-100">
+                  <div class="font-bold text-amber-900">4. Faster Cloud Engine &amp; Smart Cache</div>
+                  <p class="text-slate-600 text-xs mt-0.5">Optimized batching, in-session word cache, and fast ZIP packing for large documents.</p>
+                </div>
+                <div class="p-3 rounded-2xl bg-purple-50/70 border border-purple-100">
+                  <div class="font-bold text-purple-900">5. Instant My Files (IST), Auto-Save &amp; Chime</div>
+                  <p class="text-slate-600 text-xs mt-0.5">Instant cached file history in IST, auto-save to Documents/Converter/ in Android app, simultaneous Web + App login, and completion chime.</p>
+                </div>
+              </div>
+
+              <div class="mt-5 flex justify-end">
+                <button id="btn-whats-new-ok" type="button" class="w-full sm:w-auto px-5 py-2.5 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-bold shadow-md transition">
+                  Got It, Let&apos;s Start
+                </button>
+              </div>
+            </div>
+          `;
+          document.body.appendChild(modal);
+
+          const closeModal = () => {
+            modal.classList.add("hidden");
+            try { localStorage.setItem("adx_whats_new_seen", APP_VERSION); } catch {}
+          };
+          modal.querySelector("#btn-close-whats-new-x").addEventListener("click", closeModal);
+          modal.querySelector("#btn-whats-new-ok").addEventListener("click", closeModal);
+          modal.addEventListener("click", (e) => { if (e.target === modal) closeModal(); });
+        } else {
+          modal.classList.remove("hidden");
+        }
+      } catch (e) { console.warn("WhatsNew modal error:", e); }
+    }
+
     async function initApp() {
       try {
       if (window.lucide) lucide.createIcons();
@@ -1173,7 +1240,7 @@
         const bodyEl = document.getElementById("legal-modal-body");
         if (type === "privacy") {
           titleEl.textContent = "Privacy Policy • VISION ADX";
-          bodyEl.innerHTML = "<p><strong>Marathi DOCX Converter (v3.2)</strong> stores only your Google account name, email for one-time sign-in, and your converted .docx files to display your <strong>My Files</strong> history.</p><p>Your personal data or documents are never shared with any third party. For more details or data deletion requests, contact: <strong>borsa6600@gmail.com</strong>.</p>";
+          bodyEl.innerHTML = "<p><strong>Marathi DOCX Converter (v3.1)</strong> stores only your Google account name, email for one-time sign-in, and your converted .docx files to display your <strong>My Files</strong> history.</p><p>Your personal data or documents are never shared with any third party. For more details or data deletion requests, contact: <strong>borsa6600@gmail.com</strong>.</p>";
         } else {
           titleEl.textContent = "Terms of Service • VISION ADX";
           bodyEl.innerHTML = "<p>This app is intended solely for lawful Unicode ↔ SHREE-DEV7-0708 document conversion. You retain full ownership of all your documents.</p><p>Admin reserves the right to suspend accounts in case of misuse. Contact: <strong>borsa6600@gmail.com</strong>.</p>";
@@ -1314,7 +1381,7 @@
         const cap = window.Capacitor && window.Capacitor.Plugins;
         if (cap && cap.App && cap.App.addListener) {
           cap.App.addListener("backButton", () => {
-            for (const mid of ["guide-modal", "legal-modal", "report-modal"]) {
+            for (const mid of ["whats-new-modal", "guide-modal", "legal-modal", "report-modal"]) {
               const m = document.getElementById(mid);
               if (m && !m.classList.contains("hidden")) {
                 m.classList.add("hidden");
@@ -1327,6 +1394,19 @@
             }
             if (cap.App.exitApp) cap.App.exitApp();
           });
+        }
+      } catch {}
+      setTimeout(() => showWhatsNewModal(false), 600);
+      try {
+        const footerLinks = document.querySelector("footer .flex") || document.querySelector("footer");
+        if (footerLinks && !document.getElementById("btn-whats-new-link")) {
+          const wnBtn = document.createElement("button");
+          wnBtn.id = "btn-whats-new-link";
+          wnBtn.type = "button";
+          wnBtn.className = "text-xs font-semibold text-indigo-600 hover:underline ml-2";
+          wnBtn.textContent = "What's New";
+          wnBtn.addEventListener("click", () => showWhatsNewModal(true));
+          footerLinks.appendChild(wnBtn);
         }
       } catch {}
       } catch (initErr) { console.error("initApp error:", initErr); }

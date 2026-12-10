@@ -296,8 +296,9 @@ async function convertBatchViaWorker(items, options, onChunkProgress) {
     return { results, qa };
   }
 
-  const MAX_ITEMS = 1100;
-  const MAX_CHARS = 240000;
+  const MAX_ITEMS = 120;
+  const MAX_CHARS = 35000;
+  const CONCURRENCY = 8;
   const chunks = [];
   let curStart = 0;
   while (curStart < uncachedItems.length) {

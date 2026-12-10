@@ -1,7 +1,7 @@
 // =========================================================================
     // 0. CLOUD & AUTO-UPDATE CONFIG
     // =========================================================================
-    const APP_VERSION = "3.1.0";
+    const APP_VERSION = "3.2.0";
     const API_URL = "https://visionadx.rohanborsa6600.workers.dev";
     const IS_DEMO_MODE = API_URL.includes("PASTE_YOUR");
     let localPreviewBypass = false;
@@ -462,6 +462,41 @@
       return null;
     }
 
+    async function notifyConversionDone(filename, elapsedMs, runsConverted) {
+      const cap = window.Capacitor && window.Capacitor.Plugins;
+      try {
+        if (cap && cap.Haptics && cap.Haptics.notification) {
+          cap.Haptics.notification({ type: "SUCCESS" }).catch(() => {});
+        }
+      } catch {}
+      try {
+        if (cap && cap.LocalNotifications) {
+          const perm = await cap.LocalNotifications.checkPermissions().catch(() => ({ display: "prompt" }));
+          if (perm && perm.display !== "granted") {
+            await cap.LocalNotifications.requestPermissions().catch(() => {});
+          }
+          await cap.LocalNotifications.schedule({
+            notifications: [{
+              id: Math.floor(Date.now() % 1000000),
+              title: "Conversion Complete!",
+              body: `${filename} (${runsConverted} runs • ${elapsedMs} ms) saved to Documents/Converter`,
+              schedule: { at: new Date(Date.now() + 150) }
+            }]
+          });
+          return;
+        }
+      } catch {}
+      try {
+        if ("Notification" in window && Notification.permission === "granted" && document.hidden) {
+          new Notification("Conversion Complete!", {
+            body: `${filename} (${runsConverted} runs • ${elapsedMs} ms)`
+          });
+        } else if ("Notification" in window && Notification.permission === "default") {
+          Notification.requestPermission().catch(() => {});
+        }
+      } catch {}
+    }
+
     async function handleDocxUploadAndConvert(file) {
       if (!file || !/\.docx$/i.test(file.name)) {
         showToast("Please select a valid .docx file.", "error");
@@ -477,13 +512,27 @@
       }
 
       const syncCard = document.getElementById("sync-status-card");
-      const setConvProgress = (pct, label) => {
+      const setConvProgress = (pct, label, detail = "", etaSec = 0) => {
         syncCard.classList.remove("hidden");
-        document.getElementById("sync-status-text").textContent = label;
-        document.getElementById("sync-progress-pct").textContent = `${pct}%`;
-        document.getElementById("sync-progress-bar").style.width = `${pct}%`;
+        const txtEl = document.getElementById("sync-status-text");
+        if (txtEl) txtEl.textContent = label;
+        const pctEl = document.getElementById("sync-progress-pct");
+        if (pctEl) pctEl.textContent = `${pct}%`;
+        const barEl = document.getElementById("sync-progress-bar");
+        if (barEl) barEl.style.width = `${pct}%`;
+        let metaEl = document.getElementById("sync-detail-meta");
+        if (!metaEl && syncCard) {
+          metaEl = document.createElement("div");
+          metaEl.id = "sync-detail-meta";
+          metaEl.className = "text-[11px] text-slate-500 mt-1 flex items-center justify-between gap-2 w-full";
+          syncCard.appendChild(metaEl);
+        }
+        if (metaEl) {
+          const etaTxt = etaSec > 0 ? `~${etaSec}s left` : "";
+          metaEl.innerHTML = `<span class="truncate">${escapeHtml(detail)}</span><span class="shrink-0 font-medium text-indigo-600">${escapeHtml(etaTxt)}</span>`;
+        }
       };
-      setConvProgress(20, "Converting file...");
+      setConvProgress(5, "Starting conversion...", file.name, 0);
 
       try {
         const targetFont = document.getElementById("target-font-select").value;
@@ -493,15 +542,25 @@
         const opts = {
           direction: state.direction,
           targetFont,
+          autoDetect: true,
           mergeRuns: true,
           headersFooters: true,
           preserveLatin: true,
           dtpClean,
           convertDigits,
-          forceShree
+          forceShree,
+          onProgress: (p) => {
+            setConvProgress(p.pct, p.stage, p.detail || "", p.etaSec || 0);
+          }
         };
 
         const convRes = await convertDocxFile(file, opts);
+        if (convRes.detectedDirection && convRes.detectedDirection !== state.direction) {
+          state.direction = convRes.detectedDirection;
+          updateDirectionUI();
+          showToast(`Auto-detected: ${state.direction === "u2s" ? "Unicode → SHREE-DEV7" : "SHREE-DEV7 → Unicode"}`, "info");
+        }
+        notifyConversionDone(convRes.outputName, convRes.elapsedMs, convRes.runsConverted);
         const isCloud = !IS_DEMO_MODE && !localPreviewBypass;
         convRes.syncStatus = isCloud ? "syncing" : "synced";
         convRes.syncError = "";
@@ -1018,7 +1077,7 @@
         const bodyEl = document.getElementById("legal-modal-body");
         if (type === "privacy") {
           titleEl.textContent = "Privacy Policy • VISION ADX";
-          bodyEl.innerHTML = "<p><strong>Marathi DOCX Converter (v3.1)</strong> stores only your Google account name, email for one-time sign-in, and your converted .docx files to display your <strong>My Files</strong> history.</p><p>Your personal data or documents are never shared with any third party. For more details or data deletion requests, contact: <strong>borsa6600@gmail.com</strong>.</p>";
+          bodyEl.innerHTML = "<p><strong>Marathi DOCX Converter (v3.2)</strong> stores only your Google account name, email for one-time sign-in, and your converted .docx files to display your <strong>My Files</strong> history.</p><p>Your personal data or documents are never shared with any third party. For more details or data deletion requests, contact: <strong>borsa6600@gmail.com</strong>.</p>";
         } else {
           titleEl.textContent = "Terms of Service • VISION ADX";
           bodyEl.innerHTML = "<p>This app is intended solely for lawful Unicode ↔ SHREE-DEV7-0708 document conversion. You retain full ownership of all your documents.</p><p>Admin reserves the right to suspend accounts in case of misuse. Contact: <strong>borsa6600@gmail.com</strong>.</p>";
@@ -1095,70 +1154,3 @@
       document.getElementById("text-input").addEventListener("input", runLiveText);
       document.getElementById("btn-copy-text").addEventListener("click", async () => {
         const out = document.getElementById("text-output");
-        if (!out.value) return;
-        try {
-          if (navigator.clipboard && navigator.clipboard.writeText) {
-            await navigator.clipboard.writeText(out.value);
-          } else {
-            out.select();
-            document.execCommand("copy");
-          }
-          showToast("Copied to clipboard!", "success");
-        } catch {
-          out.select();
-          document.execCommand("copy");
-          showToast("Copied to clipboard!", "success");
-        }
-      });
-
-      const modal = document.getElementById("report-modal");
-      const openBtn = document.getElementById("btn-open-report-app");
-      const closeX = document.getElementById("btn-close-report-x");
-      const submitBtn = document.getElementById("btn-submit-report");
-      if (modal && openBtn) {
-        openBtn.addEventListener("click", () => {
-          document.getElementById("report-wrong-word").value = "";
-          document.getElementById("report-right-word").value = "";
-          modal.classList.remove("hidden");
-        });
-        closeX.addEventListener("click", () => modal.classList.add("hidden"));
-        modal.addEventListener("click", (e) => { if (e.target === modal) modal.classList.add("hidden"); });
-
-        submitBtn.addEventListener("click", async () => {
-          const wrong = document.getElementById("report-wrong-word").value.trim();
-          const right = document.getElementById("report-right-word").value.trim();
-          if (!wrong) { showToast("Please enter the wrong word.", "error"); return; }
-
-          submitBtn.disabled = true;
-          submitBtn.textContent = "Submitting...";
-          try {
-            if (!IS_DEMO_MODE && !localPreviewBypass) {
-              await fetch(API_URL, {
-                method: "POST",
-                body: JSON.stringify({
-                  action: "report_word",
-                  wrong_word: wrong,
-                  right_word: right,
-                  device_id: getSingleDeviceToken(),
-                  user_id: state.user ? state.user.user_id : "guest"
-                })
-              });
-            }
-            modal.classList.add("hidden");
-            showToast("Report submitted successfully!", "success");
-          } catch {
-            showToast("Failed to submit report.", "error");
-          } finally {
-            submitBtn.disabled = false;
-            submitBtn.textContent = "Submit Report";
-          }
-        });
-      }
-      } catch (initErr) { console.error("initApp error:", initErr); }
-    }
-
-    if (document.readyState === "loading") {
-      document.addEventListener("DOMContentLoaded", initApp);
-    } else {
-      initApp();
-    }

@@ -453,6 +453,10 @@
         showToast("Please select a valid .docx file.", "error");
         return;
       }
+      if (file.size > 25 * 1024 * 1024) {
+        showToast("Max supported file size is 25 MB.", "error");
+        return;
+      }
       if (!navigator.onLine) {
         await checkOnlineGate();
         return;
@@ -503,6 +507,13 @@
             shreeBlob: state.direction === "u2s" ? convRes.blob : file
           });
           showToast("File converted!", "success");
+          return;
+        }
+
+        if (file.size + convRes.blob.size > 4 * 1024 * 1024) {
+          convRes.syncStatus = "synced";
+          renderResults();
+          showToast("Large file converted! Tap Download to save.", "success");
           return;
         }
 

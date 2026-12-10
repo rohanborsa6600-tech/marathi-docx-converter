@@ -462,7 +462,31 @@
       return null;
     }
 
+    function playCompletionChime() {
+      try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return;
+        const ctx = new AudioCtx();
+        const now = ctx.currentTime;
+        [587.33, 880].forEach((freq, idx) => {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = "sine";
+          osc.frequency.setValueAtTime(freq, now + idx * 0.11);
+          gain.gain.setValueAtTime(0.001, now + idx * 0.11);
+          gain.gain.exponentialRampToValueAtTime(0.12, now + idx * 0.11 + 0.02);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.11 + 0.22);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(now + idx * 0.11);
+          osc.stop(now + idx * 0.11 + 0.24);
+        });
+      } catch {}
+    }
+
     async function notifyConversionDone(filename, elapsedMs, runsConverted) {
+      playCompletionChime();
+      showToast(`Ready: ${filename} (${runsConverted} runs • ${elapsedMs} ms)`, "success");
       const cap = window.Capacitor && window.Capacitor.Plugins;
       try {
         if (cap && cap.Haptics && cap.Haptics.notification) {
@@ -497,7 +521,52 @@
       } catch {}
     }
 
-    async function handleDocxUploadAndConvert(file) {
+    const convQueue = [];
+    let isQueueRunning = false;
+    let queueDoneCount = 0;
+    let queueTotalCount = 0;
+
+    function handleMultipleDocxFiles(fileList) {
+      const all = Array.from(fileList || []).filter((f) => f && /\.docx$/i.test(f.name));
+      if (all.length === 0) {
+        showToast("Please select valid .docx file(s).", "error");
+        return;
+      }
+      const spaceLeft = Math.max(0, 5 - convQueue.length);
+      if (spaceLeft === 0) {
+        showToast("Queue full (max 5 files waiting). Please wait a moment.", "error");
+        return;
+      }
+      const toAdd = all.slice(0, spaceLeft);
+      if (all.length > spaceLeft) {
+        showToast(`Max 5 files in queue — added ${toAdd.length} file(s).`, "info");
+      } else if (isQueueRunning) {
+        showToast(`Added ${toAdd.length} file(s) to queue (${convQueue.length + toAdd.length} waiting).`, "info");
+      }
+      convQueue.push(...toAdd);
+      queueTotalCount += toAdd.length;
+      if (!isQueueRunning) {
+        processConversionQueue();
+      }
+    }
+
+    async function processConversionQueue() {
+      if (isQueueRunning) return;
+      isQueueRunning = true;
+      try {
+        while (convQueue.length > 0) {
+          const nextFile = convQueue.shift();
+          queueDoneCount++;
+          await handleDocxUploadAndConvert(nextFile, queueDoneCount, queueTotalCount);
+        }
+      } finally {
+        isQueueRunning = false;
+        queueDoneCount = 0;
+        queueTotalCount = 0;
+      }
+    }
+
+    async function handleDocxUploadAndConvert(file, qIdx = 1, qTotal = 1) {
       if (!file || !/\.docx$/i.test(file.name)) {
         showToast("Please select a valid .docx file.", "error");
         return;
@@ -512,10 +581,24 @@
       }
 
       const syncCard = document.getElementById("sync-status-card");
-      const setConvProgress = (pct, label, detail = "", etaSec = 0) => {
+      const fileSizeKb = Math.max(1, Math.round(file.size / 1024));
+      const setConvProgress = (p) => {
+        const pct = p.pct || 0;
+        const label = p.stage || "Converting...";
+        const detail = p.detail || "";
+        const etaSec = p.etaSec || 0;
+        const elapsedSec = p.elapsedSec || "0.0";
+        const netSpeed = p.netSpeed || "";
+        const runsPerSec = p.runsPerSec || 0;
+        const cachedHits = p.cachedHits || 0;
+        const waiting = convQueue.length;
+        const nextName = waiting > 0 ? convQueue[0].name : "";
+        const qBadge = qTotal > 1 || waiting > 0 ? `File ${qIdx}/${Math.max(qTotal, qIdx + waiting)}${waiting > 0 ? ` (${waiting} waiting)` : ""}` : "Single File";
+        const dirBadge = p.detectedDir === "s2u" ? "SHREE-DEV7 → Unicode" : "Unicode → SHREE-DEV7";
+
         syncCard.classList.remove("hidden");
         const txtEl = document.getElementById("sync-status-text");
-        if (txtEl) txtEl.textContent = label;
+        if (txtEl) txtEl.textContent = `${file.name} (${fileSizeKb} KB) • ${label}`;
         const pctEl = document.getElementById("sync-progress-pct");
         if (pctEl) pctEl.textContent = `${pct}%`;
         const barEl = document.getElementById("sync-progress-bar");
@@ -524,15 +607,28 @@
         if (!metaEl && syncCard) {
           metaEl = document.createElement("div");
           metaEl.id = "sync-detail-meta";
-          metaEl.className = "text-[11px] text-slate-500 mt-1 flex items-center justify-between gap-2 w-full";
+          metaEl.className = "text-[11px] text-slate-600 mt-1.5 space-y-1 w-full";
           syncCard.appendChild(metaEl);
         }
         if (metaEl) {
-          const etaTxt = etaSec > 0 ? `~${etaSec}s left` : "";
-          metaEl.innerHTML = `<span class="truncate">${escapeHtml(detail)}</span><span class="shrink-0 font-medium text-indigo-600">${escapeHtml(etaTxt)}</span>`;
+          const stats = [];
+          stats.push(`Net: ${netSpeed || (cachedHits > 0 ? "Cache (0ms)" : "Connecting...")}`);
+          if (runsPerSec > 0) stats.push(`${runsPerSec} runs/s`);
+          if (cachedHits > 0) stats.push(`Cache: ${cachedHits}`);
+          stats.push(`Elapsed: ${elapsedSec}s`);
+          if (etaSec > 0) stats.push(`Left: ~${etaSec}s`);
+          metaEl.innerHTML = `
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <span class="truncate font-medium text-slate-700">${escapeHtml(detail)}</span>
+              <span class="shrink-0 font-semibold text-indigo-600">${escapeHtml(stats.join(" • "))}</span>
+            </div>
+            <div class="flex flex-wrap items-center justify-between gap-2 text-[10px] text-slate-500">
+              <span>${escapeHtml(qBadge)} • ${escapeHtml(dirBadge)}</span>
+              ${nextName ? `<span class="truncate">Next: ${escapeHtml(nextName)}</span>` : ""}
+            </div>`;
         }
       };
-      setConvProgress(5, "Starting conversion...", file.name, 0);
+      setConvProgress({ pct: 5, stage: "Starting conversion...", detail: file.name, detectedDir: state.direction });
 
       try {
         const targetFont = document.getElementById("target-font-select").value;
@@ -550,7 +646,7 @@
           convertDigits,
           forceShree,
           onProgress: (p) => {
-            setConvProgress(p.pct, p.stage, p.detail || "", p.etaSec || 0);
+            setConvProgress(p);
           }
         };
 
@@ -1144,12 +1240,13 @@
 
       const dz = document.getElementById("drop-zone");
       const fi = document.getElementById("file-input");
+      if (fi) fi.setAttribute("multiple", "multiple");
       document.getElementById("btn-browse").addEventListener("click", (e) => { e.stopPropagation(); fi.click(); });
       dz.addEventListener("click", () => fi.click());
-      fi.addEventListener("change", async (e) => { for (const f of Array.from(e.target.files || [])) { await handleDocxUploadAndConvert(f); } fi.value = ""; });
+      fi.addEventListener("change", async (e) => { await handleMultipleDocxFiles(e.target.files); fi.value = ""; });
       dz.addEventListener("dragover", (e) => { e.preventDefault(); dz.classList.add("drop-active"); });
       dz.addEventListener("dragleave", () => dz.classList.remove("drop-active"));
-      dz.addEventListener("drop", async (e) => { e.preventDefault(); dz.classList.remove("drop-active"); for (const f of Array.from(e.dataTransfer.files || [])) { await handleDocxUploadAndConvert(f); } });
+      dz.addEventListener("drop", async (e) => { e.preventDefault(); dz.classList.remove("drop-active"); await handleMultipleDocxFiles(e.dataTransfer.files); });
 
       document.getElementById("text-input").addEventListener("input", runLiveText);
       document.getElementById("btn-copy-text").addEventListener("click", async () => {

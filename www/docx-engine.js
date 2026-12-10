@@ -1,5 +1,5 @@
 // =========================================================================
-// DOCX XML ENGINE (Private Worker-Backed, No converter.js on GitHub) — v2.3
+// DOCX XML ENGINE (Private Worker-Backed, No converter.js on GitHub) — v2.4
 // =========================================================================
 const W_NS = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
 const XML_NS = "http://www.w3.org/XML/1998/namespace";
@@ -96,7 +96,6 @@ function mergeRunsInContainer(container, serializer) {
   }
   for (const pe of proofErrs) container.removeChild(pe);
 
-  // Remove Word's soft <w:lastRenderedPageBreak/> hints inside runs so split words/matras can merge cleanly
   for (const lpb of Array.from(container.getElementsByTagNameNS(W_NS, "lastRenderedPageBreak"))) {
     if (lpb.parentNode) lpb.parentNode.removeChild(lpb);
   }
@@ -184,6 +183,47 @@ function looksLikeShreeDevText(text) {
   return /H\$|Am[o¡°|}]?|B©|[QRSTNLïðÅÇÈ]>|[\{\}©ª§±…¶^_~À-ÿ]|\$\$/.test(text);
 }
 
+async function fetchWorkerChunkWithRetry(endpoint, payloadBase, slice, retries = 3) {
+  for (let attempt = 0; attempt <= retries; attempt++) {
+    try {
+      const resp = await fetch(endpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...payloadBase, items: slice })
+      });
+      if (!resp.ok) throw new Error(`Worker HTTP ${resp.status}`);
+      const data = await resp.json();
+      if (!data || !data.ok || !Array.isArray(data.results)) {
+        throw new Error((data && data.error) || "Worker conversion failed");
+      }
+      return data;
+    } catch (err) {
+      if (attempt === retries) {
+        if (slice.length > 25) {
+          const mid = Math.ceil(slice.length / 2);
+          const left = await fetchWorkerChunkWithRetry(endpoint, payloadBase, slice.slice(0, mid), 1);
+          const right = await fetchWorkerChunkWithRetry(endpoint, payloadBase, slice.slice(mid), 1);
+          return {
+            ok: true,
+            results: [...left.results, ...right.results],
+            qa: {
+              totalItems: (left.qa?.totalItems || 0) + (right.qa?.totalItems || 0),
+              cleanItems: (left.qa?.cleanItems || 0) + (right.qa?.cleanItems || 0),
+              issueItems: (left.qa?.issueItems || 0) + (right.qa?.issueItems || 0),
+              leftoverCount: (left.qa?.leftoverCount || 0) + (right.qa?.leftoverCount || 0),
+              puaCount: (left.qa?.puaCount || 0) + (right.qa?.puaCount || 0),
+              danglingRephCount: (left.qa?.danglingRephCount || 0) + (right.qa?.danglingRephCount || 0),
+              samples: [...(left.qa?.samples || []), ...(right.qa?.samples || [])].slice(0, 5)
+            }
+          };
+        }
+        throw err;
+      }
+      await new Promise((r) => setTimeout(r, 400 * (attempt + 1)));
+    }
+  }
+}
+
 async function convertBatchViaWorker(items, options) {
   const qa = {
     ok: true,
@@ -201,46 +241,62 @@ async function convertBatchViaWorker(items, options) {
   const endpoint = typeof API_URL !== "undefined" ? API_URL : "https://visionadx.rohanborsa6600.workers.dev";
   const remotePatches = typeof state !== "undefined" && Array.isArray(state.remotePatches) ? state.remotePatches : [];
   const results = new Array(items.length);
-  const CHUNK = 500;
 
-  for (let i = 0; i < items.length; i += CHUNK) {
-    const slice = items.slice(i, i + CHUNK);
-    const resp = await fetch(endpoint, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        action: "convert_batch",
-        direction: options.direction,
-        dtpClean: options.dtpClean !== false,
-        convertDigits: Boolean(options.convertDigits),
-        remotePatches,
-        items: slice
-      })
-    });
-    const data = await resp.json();
-    if (!data || !data.ok || !Array.isArray(data.results)) {
-      throw new Error((data && data.error) || "Worker conversion failed");
+  const MAX_ITEMS = 350;
+  const MAX_CHARS = 120000;
+  const chunks = [];
+  let curStart = 0;
+  while (curStart < items.length) {
+    let curEnd = curStart;
+    let curChars = 0;
+    while (curEnd < items.length && (curEnd - curStart) < MAX_ITEMS) {
+      const len = String(items[curEnd] || "").length;
+      if (curEnd > curStart && curChars + len > MAX_CHARS) break;
+      curChars += len;
+      curEnd++;
     }
-    if (data.qa) {
-      qa.totalItems += data.qa.totalItems || 0;
-      qa.cleanItems += data.qa.cleanItems || 0;
-      qa.issueItems += data.qa.issueItems || 0;
-      qa.leftoverCount += data.qa.leftoverCount || 0;
-      qa.puaCount += data.qa.puaCount || 0;
-      qa.danglingRephCount += data.qa.danglingRephCount || 0;
-      if (Array.isArray(data.qa.samples)) {
-        for (const s of data.qa.samples) {
-          if (qa.samples.length < 5) qa.samples.push(s);
+    chunks.push({ start: curStart, slice: items.slice(curStart, curEnd) });
+    curStart = curEnd;
+  }
+
+  const payloadBase = {
+    action: "convert_batch",
+    direction: options.direction,
+    dtpClean: options.dtpClean !== false,
+    convertDigits: Boolean(options.convertDigits),
+    remotePatches
+  };
+
+  const CONCURRENCY = 4;
+  let nextIdx = 0;
+  async function workerLoop() {
+    while (nextIdx < chunks.length) {
+      const myIdx = nextIdx++;
+      const ch = chunks[myIdx];
+      const data = await fetchWorkerChunkWithRetry(endpoint, payloadBase, ch.slice, 3);
+      if (data.qa) {
+        qa.totalItems += data.qa.totalItems || 0;
+        qa.cleanItems += data.qa.cleanItems || 0;
+        qa.issueItems += data.qa.issueItems || 0;
+        qa.leftoverCount += data.qa.leftoverCount || 0;
+        qa.puaCount += data.qa.puaCount || 0;
+        qa.danglingRephCount += data.qa.danglingRephCount || 0;
+        if (Array.isArray(data.qa.samples)) {
+          for (const s of data.qa.samples) {
+            if (qa.samples.length < 5) qa.samples.push(s);
+          }
         }
       }
-      qa.completionPct = qa.totalItems > 0 ? Number(((qa.cleanItems / qa.totalItems) * 100).toFixed(2)) : 100;
-      qa.remainingPct = Number((100 - qa.completionPct).toFixed(2));
-      qa.ok = qa.issueItems === 0;
-    }
-    for (let j = 0; j < slice.length; j++) {
-      results[i + j] = data.results[j];
+      for (let j = 0; j < ch.slice.length; j++) {
+        results[ch.start + j] = data.results[j];
+      }
     }
   }
+
+  await Promise.all(Array.from({ length: Math.min(CONCURRENCY, chunks.length) }, () => workerLoop()));
+  qa.completionPct = qa.totalItems > 0 ? Number(((qa.cleanItems / qa.totalItems) * 100).toFixed(2)) : 100;
+  qa.remainingPct = Number((100 - qa.completionPct).toFixed(2));
+  qa.ok = qa.issueItems === 0;
   return { results, qa };
 }
 
@@ -370,7 +426,6 @@ async function convertDocxFile(file, options) {
     parsedDocs.push({ path, doc });
   }
 
-  // Deduplicate texts to minimize network payload
   const uniqueMap = new Map();
   const uniqueTexts = [];
   for (const job of pendingJobs) {
@@ -436,7 +491,7 @@ async function convertDocxFile(file, options) {
   const outBlob = await zip.generateAsync({
     type: "blob",
     compression: "DEFLATE",
-    compressionOptions: { level: 6 }
+    compressionOptions: { level: 3 }
   });
 
   const elapsedMs = Math.round(performance.now() - t0);

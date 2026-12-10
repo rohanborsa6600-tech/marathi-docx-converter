@@ -1,5 +1,5 @@
 // =========================================================================
-// DOCX XML ENGINE (High-Speed Worker-Backed + Auto Font Detect + Progress) — v3.0
+// DOCX XML ENGINE (High-Speed Worker-Backed + Auto Font Detect + Progress) — v3.1
 // =========================================================================
 const W_NS = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
 const XML_NS = "http://www.w3.org/XML/1998/namespace";
@@ -298,7 +298,6 @@ async function convertBatchViaWorker(items, options, onChunkProgress) {
 
   const MAX_ITEMS = 120;
   const MAX_CHARS = 35000;
-  const CONCURRENCY = 8;
   const chunks = [];
   let curStart = 0;
   while (curStart < uncachedItems.length) {
@@ -322,7 +321,7 @@ async function convertBatchViaWorker(items, options, onChunkProgress) {
     remotePatches
   };
 
-  const CONCURRENCY = 6;
+  const CONCURRENCY = 8;
   let nextIdx = 0;
   let completedChunks = 0;
   let completedItems = items.length - uncachedItems.length;

@@ -402,29 +402,39 @@
     }
 
     let liveTextTimer = null;
+    let liveTextSeq = 0;
     function runLiveText() {
       const inp = document.getElementById("text-input").value;
       const outEl = document.getElementById("text-output");
-      if (!inp) { outEl.value = ""; return; }
+      if (!inp) { liveTextSeq++; outEl.value = ""; return; }
       clearTimeout(liveTextTimer);
+      const seq = ++liveTextSeq;
       liveTextTimer = setTimeout(async () => {
         try {
           const convertDigits = Boolean(document.getElementById("digits-toggle")?.checked);
           const dtpClean = document.getElementById("dtp-cleaner-toggle") ? Boolean(document.getElementById("dtp-cleaner-toggle").checked) : true;
+          const lines = inp.split("\n");
           const res = await fetch(API_URL, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
-              action: "convert_text",
+              action: "convert_batch",
               direction: state.direction,
-              text: inp,
+              items: lines,
               convertDigits,
               dtpClean,
               remotePatches: state.remotePatches || []
             })
           });
           const data = await res.json();
-          if (data && data.ok) outEl.value = data.result || "";
+          if (seq !== liveTextSeq) return;
+          if (data && data.ok) {
+            if (Array.isArray(data.results)) {
+              outEl.value = data.results.join("\n");
+            } else {
+              outEl.value = data.result || "";
+            }
+          }
         } catch {}
       }, 250);
     }

@@ -1154,3 +1154,89 @@
       document.getElementById("text-input").addEventListener("input", runLiveText);
       document.getElementById("btn-copy-text").addEventListener("click", async () => {
         const out = document.getElementById("text-output");
+        if (!out.value) return;
+        try {
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            await navigator.clipboard.writeText(out.value);
+          } else {
+            out.select();
+            document.execCommand("copy");
+          }
+          showToast("Copied to clipboard!", "success");
+        } catch {
+          out.select();
+          document.execCommand("copy");
+          showToast("Copied to clipboard!", "success");
+        }
+      });
+
+      const modal = document.getElementById("report-modal");
+      const openBtn = document.getElementById("btn-open-report-app");
+      const closeX = document.getElementById("btn-close-report-x");
+      const submitBtn = document.getElementById("btn-submit-report");
+      if (modal && openBtn) {
+        openBtn.addEventListener("click", () => {
+          document.getElementById("report-wrong-word").value = "";
+          document.getElementById("report-right-word").value = "";
+          modal.classList.remove("hidden");
+        });
+        closeX.addEventListener("click", () => modal.classList.add("hidden"));
+        modal.addEventListener("click", (e) => { if (e.target === modal) modal.classList.add("hidden"); });
+
+        submitBtn.addEventListener("click", async () => {
+          const wrong = document.getElementById("report-wrong-word").value.trim();
+          const right = document.getElementById("report-right-word").value.trim();
+          if (!wrong) { showToast("Please enter the wrong word.", "error"); return; }
+
+          submitBtn.disabled = true;
+          submitBtn.textContent = "Submitting...";
+          try {
+            if (!IS_DEMO_MODE && !localPreviewBypass) {
+              await fetch(API_URL, {
+                method: "POST",
+                body: JSON.stringify({
+                  action: "report_word",
+                  wrong_word: wrong,
+                  right_word: right,
+                  device_id: getSingleDeviceToken(),
+                  user_id: state.user ? state.user.user_id : "guest"
+                })
+              });
+            }
+            modal.classList.add("hidden");
+            showToast("Report submitted successfully!", "success");
+          } catch {
+            showToast("Failed to submit report.", "error");
+          } finally {
+            submitBtn.disabled = false;
+            submitBtn.textContent = "Submit Report";
+          }
+        });
+      }
+      try {
+        const cap = window.Capacitor && window.Capacitor.Plugins;
+        if (cap && cap.App && cap.App.addListener) {
+          cap.App.addListener("backButton", () => {
+            for (const mid of ["guide-modal", "legal-modal", "report-modal"]) {
+              const m = document.getElementById(mid);
+              if (m && !m.classList.contains("hidden")) {
+                m.classList.add("hidden");
+                return;
+              }
+            }
+            if (state.activeTab !== "docx") {
+              switchTab("docx");
+              return;
+            }
+            if (cap.App.exitApp) cap.App.exitApp();
+          });
+        }
+      } catch {}
+      } catch (initErr) { console.error("initApp error:", initErr); }
+    }
+
+    if (document.readyState === "loading") {
+      document.addEventListener("DOMContentLoaded", initApp);
+    } else {
+      initApp();
+    }

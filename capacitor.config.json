@@ -1,0 +1,10 @@
+{
+  "appId": "com.marathi.shreeuni",
+  "appName": "Marathi DOCX Converter",
+  "webDir": "www",
+  "server": {
+    "url": "https://marathi-docx-web.rohanborsa6600.workers.dev",
+    "androidScheme": "https",
+    "cleartext": false
+  }
+}

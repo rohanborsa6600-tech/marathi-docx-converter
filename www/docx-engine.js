@@ -1,5 +1,5 @@
 // =========================================================================
-// DOCX XML ENGINE (High-Speed Worker-Backed + Auto Font Detect + Progress) — v3.1
+// DOCX XML ENGINE (High-Speed Worker-Backed + Auto Font Detect + Full Stats) — v3.3
 // =========================================================================
 const W_NS = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
 const XML_NS = "http://www.w3.org/XML/1998/namespace";
@@ -291,8 +291,9 @@ async function convertBatchViaWorker(items, options, onChunkProgress) {
     }
   }
 
+  const cachedHits = items.length - uncachedItems.length;
   if (uncachedItems.length === 0) {
-    if (onChunkProgress) onChunkProgress(items.length, items.length, 1, 1);
+    if (onChunkProgress) onChunkProgress(items.length, items.length, 1, 1, 0, cachedHits);
     return { results, qa };
   }
 
@@ -325,12 +326,17 @@ async function convertBatchViaWorker(items, options, onChunkProgress) {
   let nextIdx = 0;
   let completedChunks = 0;
   let completedItems = items.length - uncachedItems.length;
+  let totalBytesTransferred = 0;
+  const tNet0 = performance.now();
 
   async function workerLoop() {
     while (nextIdx < chunks.length) {
       const myIdx = nextIdx++;
       const ch = chunks[myIdx];
+      const reqBytes = JSON.stringify(ch.slice).length;
       const data = await fetchWorkerChunkWithRetry(endpoint, payloadBase, ch.slice, 3);
+      const resBytes = JSON.stringify(data.results || []).length;
+      totalBytesTransferred += reqBytes + resBytes;
       if (data.qa) {
         qa.totalItems += data.qa.totalItems || 0;
         qa.cleanItems += data.qa.cleanItems || 0;
@@ -354,8 +360,10 @@ async function convertBatchViaWorker(items, options, onChunkProgress) {
       }
       completedChunks++;
       completedItems += ch.slice.length;
+      const netSec = Math.max(0.05, (performance.now() - tNet0) / 1000);
+      const netKbps = Math.max(1, Math.round((totalBytesTransferred / 1024) / netSec));
       if (onChunkProgress) {
-        onChunkProgress(completedItems, items.length, completedChunks, chunks.length);
+        onChunkProgress(completedItems, items.length, completedChunks, chunks.length, netKbps, cachedHits);
       }
     }
   }
@@ -369,11 +377,26 @@ async function convertBatchViaWorker(items, options, onChunkProgress) {
 
 async function convertDocxFile(file, options) {
   const t0 = performance.now();
-  const emit = (pct, stage, detail = "") => {
+  const emit = (pct, stage, detail = "", netKbps = 0, extra = {}) => {
     if (typeof options.onProgress === "function") {
       const elapsedMs = Math.max(1, Math.round(performance.now() - t0));
+      const elapsedSec = (elapsedMs / 1000).toFixed(1);
       const etaSec = pct > 5 && pct < 100 ? Math.max(0.1, Number((((elapsedMs / pct) * (100 - pct)) / 1000).toFixed(1))) : 0;
-      options.onProgress({ pct, stage, detail, elapsedMs, etaSec, detectedDir: options.direction });
+      const netSpeed = netKbps >= 1024 ? `${(netKbps / 1024).toFixed(2)} MB/s` : netKbps > 0 ? `${netKbps} KB/s` : "";
+      const runsPerSec = extra.doneItems ? Math.round(extra.doneItems / Math.max(0.1, elapsedMs / 1000)) : 0;
+      options.onProgress({
+        pct,
+        stage,
+        detail,
+        elapsedMs,
+        elapsedSec,
+        etaSec,
+        netKbps,
+        netSpeed,
+        runsPerSec,
+        cachedHits: extra.cachedHits || 0,
+        detectedDir: options.direction
+      });
     }
   };
 
@@ -539,9 +562,9 @@ async function convertDocxFile(file, options) {
   const { results: convertedUnique, qa } = await convertBatchViaWorker(
     uniqueTexts,
     options,
-    (doneItems, totalItems, doneChunks, totalChunks) => {
+    (doneItems, totalItems, doneChunks, totalChunks, netKbps = 0, cachedHits = 0) => {
       const pct = 30 + Math.round((doneItems / Math.max(1, totalItems)) * 45);
-      emit(pct, "Converting via Cloud Engine...", `${doneItems}/${totalItems} runs • Batch ${doneChunks}/${totalChunks}`);
+      emit(pct, "Step 3/5: Converting via Cloud Engine...", `${doneItems}/${totalItems} runs • Batch ${doneChunks}/${totalChunks}`, netKbps, { doneItems, cachedHits });
     }
   );
 

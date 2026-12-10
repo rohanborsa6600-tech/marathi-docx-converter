@@ -138,14 +138,14 @@
           const b64 = await blobToBase64(blob);
           const tRead = Math.max(0.05, (performance.now() - t0) / 1000);
           const readKbps = Math.max(1, Math.round(sizeKb / tRead));
-          setDownloadProgress(true, 65, `Saving to Documents • ${readKbps} KB/s`);
+          setDownloadProgress(true, 65, `Saving to Documents/Converter • ${readKbps} KB/s`);
 
           const safeName = filename.replace(/[^a-zA-Z0-9._\-\u0900-\u097F]/g, "_");
           let res = null;
           let savedName = safeName;
           try {
             res = await cap.Filesystem.writeFile({
-              path: "MarathiConverter/" + safeName,
+              path: "Converter/" + safeName,
               data: b64,
               directory: "DOCUMENTS",
               recursive: true
@@ -155,7 +155,7 @@
             const uniq = "_" + Date.now().toString().slice(-4);
             savedName = dot > 0 ? safeName.slice(0, dot) + uniq + safeName.slice(dot) : safeName + uniq;
             res = await cap.Filesystem.writeFile({
-              path: "MarathiConverter/" + savedName,
+              path: "Converter/" + savedName,
               data: b64,
               directory: "DOCUMENTS",
               recursive: true
@@ -164,8 +164,8 @@
 
           const totalSec = Math.max(0.05, (performance.now() - t0) / 1000);
           const avgKbps = Math.max(1, Math.round(sizeKb / totalSec));
-          setDownloadProgress(true, 100, `Saved to Documents/MarathiConverter • ${avgKbps} KB/s`);
-          showToast(`Saved: Documents/MarathiConverter/${savedName}`, "success");
+          setDownloadProgress(true, 100, `Saved to Documents/Converter • ${avgKbps} KB/s`);
+          showToast(`Saved: Documents/Converter/${savedName}`, "success");
           setTimeout(() => setDownloadProgress(false), 3200);
           return res;
         } catch (err) {
@@ -178,7 +178,7 @@
       }
 
       const isMobileOrWebView = /Android|iPhone|iPad|iPod|wv/i.test(navigator.userAgent || "");
-      if (downloadUrl && isMobileOrWebView) {
+      if (!blob && downloadUrl && isMobileOrWebView) {
         setDownloadProgress(true, 100, `Starting download: ${filename}`);
         const card = document.getElementById("download-status-card");
         if (card) {
@@ -238,7 +238,7 @@
         const totalSec = Math.max(0.05, (performance.now() - t0) / 1000);
         const avgKbps = Math.max(1, Math.round(sizeKb / totalSec));
         setDownloadProgress(true, 100, `Ready • ${avgKbps} KB/s`);
-        showToast("File ready! Check Downloads or tap link.", "success");
+        showToast("File saved! Check Downloads or tap link.", "success");
         setTimeout(() => {
           URL.revokeObjectURL(url);
           const fb = document.getElementById("dl-fallback-link");
@@ -506,6 +506,23 @@
         renderResults();
         syncCard.classList.add("hidden");
 
+        triggerDownload(convRes.blob, convRes.outputName);
+
+        const localKey = "L_" + Date.now();
+        LocalFileDB.saveBlob(`${localKey}_${state.direction === "u2s" ? "uni" : "shree"}`, file);
+        LocalFileDB.saveBlob(`${localKey}_${state.direction === "u2s" ? "shree" : "uni"}`, convRes.blob);
+        const cachedList = readMyFilesCache();
+        cachedList.unshift({
+          file_id: localKey,
+          local_key: localKey,
+          local_only: true,
+          timestamp: new Date().toLocaleString(),
+          direction: state.direction,
+          original_name: file.name,
+          size_kb: Math.max(1, Math.round(convRes.sizeBytes / 1024))
+        });
+        writeMyFilesCache(cachedList);
+
         if (!isCloud) {
           state.demoFiles.unshift({
             file_id: "F" + Date.now(),
@@ -520,10 +537,10 @@
           return;
         }
 
-        if (file.size + convRes.blob.size > 4 * 1024 * 1024) {
+        if (file.size > 4 * 1024 * 1024) {
           convRes.syncStatus = "synced";
           renderResults();
-          showToast("Large file converted! Tap Download to save.", "success");
+          showToast("Large file converted & saved!", "success");
           return;
         }
 
@@ -532,12 +549,9 @@
           try {
             const origBuf = await file.arrayBuffer();
             const fileHash = await sha256Hex(origBuf);
-            const [origB64, convB64] = await Promise.all([
-              blobToBase64(file),
-              blobToBase64(convRes.blob)
-            ]);
-            const uniB64 = dir === "u2s" ? origB64 : convB64;
-            const shreeB64 = dir === "u2s" ? convB64 : origB64;
+            const origB64 = await blobToBase64(file);
+            const uniB64 = dir === "u2s" ? origB64 : "";
+            const shreeB64 = dir === "s2u" ? origB64 : "";
             const qa = convRes.qa || { ok: true, completionPct: 100, remainingPct: 0, issueItems: 0, samples: [] };
 
             const payload = {
@@ -559,10 +573,6 @@
             };
             const upJson = await uploadPayloadToCloud(payload, 2);
             if (upJson && upJson.ok) {
-              convRes.driveId = dir === "u2s" ? upJson.shree_drive_id : upJson.unicode_drive_id;
-              if (convRes.driveId) {
-                convRes.downloadUrl = "https://drive.google.com/uc?export=download&id=" + encodeURIComponent(convRes.driveId);
-              }
               convRes.syncStatus = "synced";
               renderResults();
             }
@@ -640,33 +650,92 @@
       return res.json();
     }
 
+    const LocalFileDB = (() => {
+      const DB_NAME = "visionadx_files_db";
+      const STORE = "files";
+      function openDB() {
+        return new Promise((resolve, reject) => {
+          if (!window.indexedDB) return reject(new Error("No IndexedDB"));
+          const req = indexedDB.open(DB_NAME, 1);
+          req.onupgradeneeded = () => {
+            if (!req.result.objectStoreNames.contains(STORE)) {
+              req.result.createObjectStore(STORE, { keyPath: "key" });
+            }
+          };
+          req.onsuccess = () => resolve(req.result);
+          req.onerror = () => reject(req.error);
+        });
+      }
+      async function saveBlob(key, blob, meta) {
+        try {
+          const db = await openDB();
+          const tx = db.transaction(STORE, "readwrite");
+          tx.objectStore(STORE).put({ key, blob, meta, savedAt: Date.now() });
+        } catch {}
+      }
+      async function getBlob(key) {
+        try {
+          const db = await openDB();
+          return await new Promise((resolve) => {
+            const req = db.transaction(STORE, "readonly").objectStore(STORE).get(key);
+            req.onsuccess = () => resolve(req.result ? req.result.blob : null);
+            req.onerror = () => resolve(null);
+          });
+        } catch { return null; }
+      }
+      return { saveBlob, getBlob };
+    })();
+
+    function getMyFilesCacheKey() {
+      return "adx_myfiles_cache_" + (state.user ? state.user.user_id : "guest");
+    }
+
+    function readMyFilesCache() {
+      try {
+        const raw = localStorage.getItem(getMyFilesCacheKey());
+        return raw ? JSON.parse(raw) : [];
+      } catch { return []; }
+    }
+
+    function writeMyFilesCache(files) {
+      try {
+        localStorage.setItem(getMyFilesCacheKey(), JSON.stringify((files || []).slice(0, 60)));
+      } catch {}
+    }
+
     async function loadMyFiles() {
       const listEl = document.getElementById("my-files-list");
-      listEl.innerHTML = `<div class="text-xs text-slate-500 p-4 bg-white rounded-2xl border border-slate-200">Loading...</div>`;
-
       if (IS_DEMO_MODE || localPreviewBypass) {
         renderMyFiles(state.demoFiles, true);
         return;
       }
+
+      const cached = readMyFilesCache();
+      if (cached.length > 0) {
+        renderMyFiles(cached, false);
+      } else {
+        listEl.innerHTML = `<div class="text-xs text-slate-500 p-4 bg-white rounded-2xl border border-slate-200">Loading...</div>`;
+      }
+
       try {
         const fbUid = state.user.firebase_uid || state.pinHash;
-        let data = await postApi({
+        const data = await postApi({
           action: "my_files",
           user_id: state.user.user_id,
           pin_hash: state.pinHash,
           firebase_uid: fbUid,
           email: state.user.email || ""
-        }).catch(() => null);
-
-        if (!data || !data.ok) {
-          const url = `${API_URL}?action=my_files&user_id=${encodeURIComponent(state.user.user_id)}&pin_hash=${encodeURIComponent(state.pinHash)}&firebase_uid=${encodeURIComponent(fbUid)}`;
-          const res = await fetch(url);
-          data = await res.json();
-        }
-        if (!data.ok) throw new Error(data.error);
-        renderMyFiles(data.files || [], false);
+        });
+        if (!data || !data.ok) throw new Error((data && data.error) || "Failed to load files");
+        const cloudFiles = data.files || [];
+        const localOnly = cached.filter((c) => c.local_only && !cloudFiles.some((cf) => cf.original_name === c.original_name && cf.timestamp === c.timestamp));
+        const merged = [...localOnly, ...cloudFiles];
+        writeMyFilesCache(merged);
+        renderMyFiles(merged, false);
       } catch (err) {
-        listEl.innerHTML = `<div class="text-xs text-rose-600 p-4 bg-rose-50 rounded-2xl">${escapeHtml(err.message)}</div>`;
+        if (cached.length === 0) {
+          listEl.innerHTML = `<div class="text-xs text-rose-600 p-4 bg-rose-50 rounded-2xl">${escapeHtml(err.message)}</div>`;
+        }
       }
     }
 
@@ -680,7 +749,7 @@
         <div class="liquid-glass rounded-[22px] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <div class="font-semibold text-sm text-slate-900">${escapeHtml(f.original_name)}</div>
-            <div class="text-xs text-slate-500 mt-0.5">${escapeHtml(f.timestamp)} • ${f.size_kb} KB</div>
+            <div class="text-xs text-slate-500 mt-0.5">${escapeHtml(f.timestamp)} • ${f.size_kb} KB ${f.local_key ? "• Saved Offline" : ""}</div>
           </div>
           <div class="flex gap-2">
             <button type="button" data-fidx="${idx}" data-kind="uni" class="btn-cloud-dl px-3 py-1.5 rounded-lg bg-indigo-50 text-indigo-700 text-xs font-semibold hover:bg-indigo-100">Unicode</button>
@@ -698,39 +767,42 @@
             triggerDownload(blob, f.original_name);
             return;
           }
+
+          if (f.local_key) {
+            const localBlob = await LocalFileDB.getBlob(`${f.local_key}_${kind}`);
+            if (localBlob) {
+              const outName = f.original_name.replace(/\.docx$/i, "") + (kind === "uni" ? "_Unicode.docx" : "_ShreeDev0708.docx");
+              triggerDownload(localBlob, outName);
+              return;
+            }
+          }
+
           const driveId = kind === "uni" ? f.unicode_drive_id : f.shree_drive_id;
           if (!driveId) {
-            showToast(`This ${kind === "uni" ? "Unicode" : "Shree-Dev"} file is not stored on Drive yet.`, "error");
+            showToast(`This ${kind === "uni" ? "Unicode" : "Shree-Dev"} file is not stored on Drive.`, "error");
             return;
           }
           const tDl0 = performance.now();
           setDownloadProgress(true, 25, "Downloading file...");
           try {
             const fbUid = state.user.firebase_uid || state.pinHash;
-            let d = await postApi({
+            const d = await postApi({
               action: "download",
               user_id: state.user.user_id,
               pin_hash: state.pinHash,
               firebase_uid: fbUid,
               email: state.user.email || "",
               drive_id: driveId
-            }).catch(() => null);
-
-            if (!d || !d.ok) {
-              const url = `${API_URL}?action=download&user_id=${encodeURIComponent(state.user.user_id)}&pin_hash=${encodeURIComponent(state.pinHash)}&firebase_uid=${encodeURIComponent(fbUid)}&drive_id=${encodeURIComponent(driveId)}`;
-              const res = await fetch(url);
-              d = await res.json();
-            }
-            if (d.ok) {
-              const dlUrl = d.download_url || ("https://drive.google.com/uc?export=download&id=" + encodeURIComponent(driveId));
+            });
+            if (d && d.ok) {
               const dlBlob = d.base64 ? base64ToBlob(d.base64, d.mimeType) : null;
               const dlSec = Math.max(0.1, (performance.now() - tDl0) / 1000);
               const dlKbps = dlBlob ? Math.max(1, Math.round((dlBlob.size / 1024) / dlSec)) : 0;
               setDownloadProgress(true, 95, dlKbps ? `Downloaded • ${dlKbps} KB/s` : "Opening download...");
-              triggerDownload(dlBlob, d.filename || f.original_name, dlUrl);
+              triggerDownload(dlBlob, d.filename || f.original_name, "");
             } else {
               setDownloadProgress(false);
-              showToast(d.error || "Download error", "error");
+              showToast((d && d.error) || "Download error", "error");
             }
           } catch (err) {
             setDownloadProgress(false);
@@ -822,7 +894,7 @@
             name,
             photo_url: photoUrl,
             device_id: getSingleDeviceToken(),
-            single_device_lock: true,
+            single_device_lock: false,
             app_version: APP_VERSION
           })
         });
@@ -854,30 +926,28 @@
         }
         if (window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform()) {
           const fbPlugin = window.Capacitor.Plugins && window.Capacitor.Plugins.FirebaseAuthentication;
-          if (!fbPlugin || !fbPlugin.signInWithGoogle) {
-            showToast("Please install the latest Android APK (Native Google Sign-In plugin missing in this APK).", "error");
-            return;
-          }
-          const btn = document.getElementById("btn-google-signin");
-          const btnTxt = document.getElementById("btn-google-signin-text");
-          if (btn) btn.disabled = true;
-          if (btnTxt) btnTxt.textContent = "Opening Google...";
-          try {
-            const nativeRes = await fbPlugin.signInWithGoogle();
-            const googleIdToken = nativeRes && nativeRes.credential && nativeRes.credential.idToken;
-            if (!googleIdToken) throw new Error("Google ID token not received from Android");
-            const cred = firebase.auth.GoogleAuthProvider.credential(googleIdToken);
-            const userCred = await firebaseAuth.signInWithCredential(cred);
-            if (userCred && userCred.user) {
-              await completeGoogleBackendLogin(userCred.user);
+          if (fbPlugin && fbPlugin.signInWithGoogle) {
+            const btn = document.getElementById("btn-google-signin");
+            const btnTxt = document.getElementById("btn-google-signin-text");
+            if (btn) btn.disabled = true;
+            if (btnTxt) btnTxt.textContent = "Opening Google...";
+            try {
+              const nativeRes = await fbPlugin.signInWithGoogle();
+              const googleIdToken = nativeRes && nativeRes.credential && nativeRes.credential.idToken;
+              if (!googleIdToken) throw new Error("Google ID token not received from Android");
+              const cred = firebase.auth.GoogleAuthProvider.credential(googleIdToken);
+              const userCred = await firebaseAuth.signInWithCredential(cred);
+              if (userCred && userCred.user) {
+                await completeGoogleBackendLogin(userCred.user);
+                return;
+              }
+            } catch (natErr) {
+              showToast((natErr && natErr.message) || "Android Google Sign-In failed", "error");
               return;
+            } finally {
+              if (btn) btn.disabled = false;
+              if (btnTxt) btnTxt.textContent = "Continue with Google";
             }
-          } catch (natErr) {
-            showToast((natErr && natErr.message) || "Android Google Sign-In failed", "error");
-            return;
-          } finally {
-            if (btn) btn.disabled = false;
-            if (btnTxt) btnTxt.textContent = "Continue with Google";
           }
         }
         const provider = new firebase.auth.GoogleAuthProvider();

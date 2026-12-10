@@ -739,7 +739,6 @@
             convRes.syncStatus = "error";
             convRes.syncError = (syncErr && syncErr.message) ? syncErr.message : "Cloud sync failed";
             renderResults();
-            showToast("Sync Error: " + convRes.syncError, "error");
           }
         })();
       } catch (err) {
@@ -775,7 +774,6 @@
               <div class="text-xs text-slate-500 mt-0.5 flex flex-wrap items-center gap-1.5">
                 <span>${Math.max(1, Math.round(r.sizeBytes / 1024))} KB • ${r.elapsedMs} ms • ${r.runsConverted} runs</span>
                 ${r.qa ? `<span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold ${r.qa.issueItems === 0 ? "bg-emerald-100 text-emerald-700" : "bg-amber-100 text-amber-800"}">${r.qa.completionPct}% Clean${r.qa.remainingPct > 0 ? ` • ${r.qa.remainingPct}% Left (${r.qa.issueItems})` : ""}</span>` : ""}
-                ${syncBadge}
               </div>
             </div>
             <div class="flex gap-2 shrink-0">
@@ -957,7 +955,7 @@
 
           const driveId = kind === "uni" ? f.unicode_drive_id : f.shree_drive_id;
           if (!driveId) {
-            showToast(`This ${kind === "uni" ? "Unicode" : "Shree-Dev"} file is not stored on Drive.`, "error");
+            showToast(`This ${kind === "uni" ? "Unicode" : "Shree-Dev"} file is not available.`, "error");
             return;
           }
           const tDl0 = performance.now();

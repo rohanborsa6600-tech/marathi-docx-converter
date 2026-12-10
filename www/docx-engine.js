@@ -1,5 +1,5 @@
 // =========================================================================
-// DOCX XML ENGINE (Private Worker-Backed, No converter.js on GitHub) — v2.4
+// DOCX XML ENGINE (High-Speed Worker-Backed + Auto Font Detect + Progress) — v3.0
 // =========================================================================
 const W_NS = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
 const XML_NS = "http://www.w3.org/XML/1998/namespace";
@@ -7,6 +7,11 @@ const SHREE_FONT_RE = /shree[-_\s]?dev|shree[-_\s]?0?\d{3,4}|shree7|shreelipi|dv
 const UNICODE_DEV_FONT_RE = /mangal|noto|kokila|aparajita|nirmala|segoe ui symbol|utsaah/i;
 const DEVANAGARI_RE = /[\u0900-\u097F]/;
 const JOINER_ONLY_RE = /^[\u200c\u200d$>©ª²«´…]+$/;
+
+const SESSION_CONV_CACHE = {
+  u2s: new Map(),
+  s2u: new Map()
+};
 
 function isShreeFontName(fontName) {
   return Boolean(fontName && SHREE_FONT_RE.test(fontName));
@@ -183,6 +188,33 @@ function looksLikeShreeDevText(text) {
   return /H\$|Am[o¡°|}]?|B©|[QRSTNLïðÅÇÈ]>|[\{\}©ª§±…¶^_~À-ÿ]|\$\$/.test(text);
 }
 
+function detectDocumentDirection(parsedDocs, docHasDefaultShreeFont, fallbackDir) {
+  let uniScore = 0;
+  let shreeScore = docHasDefaultShreeFont ? 4 : 0;
+
+  for (const { doc } of parsedDocs) {
+    const runs = doc.getElementsByTagNameNS(W_NS, "r");
+    const limit = Math.min(runs.length, 300);
+    for (let i = 0; i < limit; i++) {
+      const rEl = runs[i];
+      const fNames = getRunFontNames(rEl);
+      if (fNames.some(isShreeFontName)) shreeScore += 3;
+      if (fNames.some((n) => UNICODE_DEV_FONT_RE.test(n))) uniScore += 2;
+      const tNodes = rEl.getElementsByTagNameNS(W_NS, "t");
+      for (let j = 0; j < tNodes.length; j++) {
+        const txt = tNodes[j].textContent || "";
+        if (!txt.trim()) continue;
+        if (DEVANAGARI_RE.test(txt)) uniScore += 5;
+        else if (looksLikeShreeDevText(txt)) shreeScore += 3;
+      }
+    }
+    if (uniScore > 40 || shreeScore > 40) break;
+  }
+
+  if (uniScore === 0 && shreeScore === 0) return fallbackDir;
+  return shreeScore > uniScore ? "s2u" : "u2s";
+}
+
 async function fetchWorkerChunkWithRetry(endpoint, payloadBase, slice, retries = 3) {
   for (let attempt = 0; attempt <= retries; attempt++) {
     try {
@@ -199,7 +231,7 @@ async function fetchWorkerChunkWithRetry(endpoint, payloadBase, slice, retries =
       return data;
     } catch (err) {
       if (attempt === retries) {
-        if (slice.length > 25) {
+        if (slice.length > 40) {
           const mid = Math.ceil(slice.length / 2);
           const left = await fetchWorkerChunkWithRetry(endpoint, payloadBase, slice.slice(0, mid), 1);
           const right = await fetchWorkerChunkWithRetry(endpoint, payloadBase, slice.slice(mid), 1);
@@ -219,12 +251,12 @@ async function fetchWorkerChunkWithRetry(endpoint, payloadBase, slice, retries =
         }
         throw err;
       }
-      await new Promise((r) => setTimeout(r, 400 * (attempt + 1)));
+      await new Promise((r) => setTimeout(r, 350 * (attempt + 1)));
     }
   }
 }
 
-async function convertBatchViaWorker(items, options) {
+async function convertBatchViaWorker(items, options, onChunkProgress) {
   const qa = {
     ok: true,
     totalItems: 0,
@@ -242,20 +274,42 @@ async function convertBatchViaWorker(items, options) {
   const remotePatches = typeof state !== "undefined" && Array.isArray(state.remotePatches) ? state.remotePatches : [];
   const results = new Array(items.length);
 
-  const MAX_ITEMS = 350;
-  const MAX_CHARS = 120000;
+  const cacheMap = SESSION_CONV_CACHE[options.direction] || SESSION_CONV_CACHE.u2s;
+  const cacheEligible = !options.convertDigits && remotePatches.length === 0 && options.dtpClean !== false;
+  const uncachedIndices = [];
+  const uncachedItems = [];
+
+  for (let i = 0; i < items.length; i++) {
+    const item = items[i];
+    if (cacheEligible && cacheMap.has(item)) {
+      results[i] = cacheMap.get(item);
+      qa.totalItems++;
+      qa.cleanItems++;
+    } else {
+      uncachedIndices.push(i);
+      uncachedItems.push(item);
+    }
+  }
+
+  if (uncachedItems.length === 0) {
+    if (onChunkProgress) onChunkProgress(items.length, items.length, 1, 1);
+    return { results, qa };
+  }
+
+  const MAX_ITEMS = 1100;
+  const MAX_CHARS = 240000;
   const chunks = [];
   let curStart = 0;
-  while (curStart < items.length) {
+  while (curStart < uncachedItems.length) {
     let curEnd = curStart;
     let curChars = 0;
-    while (curEnd < items.length && (curEnd - curStart) < MAX_ITEMS) {
-      const len = String(items[curEnd] || "").length;
+    while (curEnd < uncachedItems.length && (curEnd - curStart) < MAX_ITEMS) {
+      const len = String(uncachedItems[curEnd] || "").length;
       if (curEnd > curStart && curChars + len > MAX_CHARS) break;
       curChars += len;
       curEnd++;
     }
-    chunks.push({ start: curStart, slice: items.slice(curStart, curEnd) });
+    chunks.push({ start: curStart, slice: uncachedItems.slice(curStart, curEnd) });
     curStart = curEnd;
   }
 
@@ -267,8 +321,11 @@ async function convertBatchViaWorker(items, options) {
     remotePatches
   };
 
-  const CONCURRENCY = 4;
+  const CONCURRENCY = 6;
   let nextIdx = 0;
+  let completedChunks = 0;
+  let completedItems = items.length - uncachedItems.length;
+
   async function workerLoop() {
     while (nextIdx < chunks.length) {
       const myIdx = nextIdx++;
@@ -288,7 +345,17 @@ async function convertBatchViaWorker(items, options) {
         }
       }
       for (let j = 0; j < ch.slice.length; j++) {
-        results[ch.start + j] = data.results[j];
+        const origIdx = uncachedIndices[ch.start + j];
+        const outVal = data.results[j];
+        results[origIdx] = outVal;
+        if (cacheEligible && cacheMap.size < 25000) {
+          cacheMap.set(ch.slice[j], outVal);
+        }
+      }
+      completedChunks++;
+      completedItems += ch.slice.length;
+      if (onChunkProgress) {
+        onChunkProgress(completedItems, items.length, completedChunks, chunks.length);
       }
     }
   }
@@ -302,6 +369,15 @@ async function convertBatchViaWorker(items, options) {
 
 async function convertDocxFile(file, options) {
   const t0 = performance.now();
+  const emit = (pct, stage, detail = "") => {
+    if (typeof options.onProgress === "function") {
+      const elapsedMs = Math.max(1, Math.round(performance.now() - t0));
+      const etaSec = pct > 5 && pct < 100 ? Math.max(0.1, Number((((elapsedMs / pct) * (100 - pct)) / 1000).toFixed(1))) : 0;
+      options.onProgress({ pct, stage, detail, elapsedMs, etaSec, detectedDir: options.direction });
+    }
+  };
+
+  emit(5, "Reading DOCX file...", `${Math.max(1, Math.round(file.size / 1024))} KB`);
   const buffer = await file.arrayBuffer();
   const zip = await JSZip.loadAsync(buffer);
 
@@ -318,16 +394,47 @@ async function convertDocxFile(file, options) {
   const previewSamples = [];
 
   let docHasDefaultShreeFont = false;
+  let stylesDoc = null;
   const stylesFile = zip.file("word/styles.xml");
   if (stylesFile) {
     const stylesXmlStr = await stylesFile.async("string");
-    const stylesDoc = parser.parseFromString(stylesXmlStr, "application/xml");
+    stylesDoc = parser.parseFromString(stylesXmlStr, "application/xml");
+    const rFontsList = stylesDoc.getElementsByTagNameNS(W_NS, "rFonts");
+    for (const rf of Array.from(rFontsList)) {
+      for (const attr of ["ascii", "hAnsi", "cs", "eastAsia"]) {
+        const val = rf.getAttributeNS(W_NS, attr) || rf.getAttribute("w:" + attr);
+        if (val && isShreeFontName(val)) docHasDefaultShreeFont = true;
+      }
+    }
+  }
+
+  emit(12, "Unpacking XML parts...", "Parsing document structure");
+  const xmlPaths = Object.keys(zip.files).filter((p) => partPattern.test(p));
+  const parsedDocs = [];
+  for (const path of xmlPaths) {
+    const xmlStr = await zip.file(path).async("string");
+    const doc = parser.parseFromString(xmlStr, "application/xml");
+    partsProcessed++;
+    parsedDocs.push({ path, doc });
+  }
+
+  if (options.autoDetect !== false) {
+    const detected = detectDocumentDirection(parsedDocs, docHasDefaultShreeFont, options.direction);
+    if (detected !== options.direction) {
+      options.direction = detected;
+      options.targetFont = detected === "u2s" ? "SHREE-DEV7-0708" : "Noto Serif Devanagari";
+      options.forceShree = detected === "s2u";
+    }
+  }
+
+  emit(20, `Font Detected: ${options.direction === "u2s" ? "Unicode → SHREE-DEV7" : "SHREE-DEV7 → Unicode"}`, `${partsProcessed} XML part(s)`);
+
+  if (stylesDoc) {
     const rFontsList = stylesDoc.getElementsByTagNameNS(W_NS, "rFonts");
     let stylesModified = false;
     for (const rf of Array.from(rFontsList)) {
       for (const attr of ["ascii", "hAnsi", "cs", "eastAsia"]) {
         const val = rf.getAttributeNS(W_NS, attr) || rf.getAttribute("w:" + attr);
-        if (val && isShreeFontName(val)) docHasDefaultShreeFont = true;
         if (
           (options.direction === "s2u" && val && isShreeFontName(val)) ||
           (options.direction === "u2s" && val && UNICODE_DEV_FONT_RE.test(val))
@@ -342,15 +449,9 @@ async function convertDocxFile(file, options) {
     }
   }
 
-  const xmlPaths = Object.keys(zip.files).filter((p) => partPattern.test(p));
-  const parsedDocs = [];
   const pendingJobs = [];
-
-  for (const path of xmlPaths) {
-    const xmlStr = await zip.file(path).async("string");
-    const doc = parser.parseFromString(xmlStr, "application/xml");
-    partsProcessed++;
-
+  for (let pIdx = 0; pIdx < parsedDocs.length; pIdx++) {
+    const { path, doc } = parsedDocs[pIdx];
     if (options.mergeRuns !== false) {
       const containers = [
         ...Array.from(doc.getElementsByTagNameNS(W_NS, "p")),
@@ -422,8 +523,6 @@ async function convertDocxFile(file, options) {
         }
       }
     }
-
-    parsedDocs.push({ path, doc });
   }
 
   const uniqueMap = new Map();
@@ -435,8 +534,18 @@ async function convertDocxFile(file, options) {
     }
   }
 
-  const { results: convertedUnique, qa } = await convertBatchViaWorker(uniqueTexts, options);
+  emit(30, "Converting text...", `${uniqueTexts.length} unique / ${pendingJobs.length} total runs`);
 
+  const { results: convertedUnique, qa } = await convertBatchViaWorker(
+    uniqueTexts,
+    options,
+    (doneItems, totalItems, doneChunks, totalChunks) => {
+      const pct = 30 + Math.round((doneItems / Math.max(1, totalItems)) * 45);
+      emit(pct, "Converting via Cloud Engine...", `${doneItems}/${totalItems} runs • Batch ${doneChunks}/${totalChunks}`);
+    }
+  );
+
+  emit(78, "Applying converted text...", `${pendingJobs.length} runs`);
   for (const job of pendingJobs) {
     const idx = uniqueMap.get(job.text);
     const converted = convertedUnique[idx] ?? job.text;
@@ -451,6 +560,7 @@ async function convertDocxFile(file, options) {
     runsConverted++;
   }
 
+  emit(85, "Merging & QA cleanup...", "Polishing matras & XML");
   for (const { path, doc } of parsedDocs) {
     if (options.direction === "s2u") {
       const allP = doc.getElementsByTagNameNS(W_NS, "p");
@@ -488,15 +598,18 @@ async function convertDocxFile(file, options) {
     zip.file(path, serializer.serializeToString(doc));
   }
 
+  emit(92, "Packing DOCX file...", "Compressing output");
+  const fastLevel = file.size > 1500000 ? 1 : 3;
   const outBlob = await zip.generateAsync({
     type: "blob",
     compression: "DEFLATE",
-    compressionOptions: { level: 3 }
+    compressionOptions: { level: fastLevel }
   });
 
   const elapsedMs = Math.round(performance.now() - t0);
   const baseName = file.name.replace(/\.docx$/i, "");
   const suffix = options.direction === "u2s" ? "_ShreeDev0708" : "_Unicode";
+  emit(100, "Conversion Complete!", `${runsConverted} runs • ${elapsedMs} ms`);
 
   return {
     originalName: file.name,
@@ -507,6 +620,7 @@ async function convertDocxFile(file, options) {
     runsMerged,
     runsConverted,
     elapsedMs,
+    detectedDirection: options.direction,
     previewSamples,
     qa
   };

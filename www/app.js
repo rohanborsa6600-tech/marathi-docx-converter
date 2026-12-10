@@ -453,8 +453,10 @@
         showToast("Please select a valid .docx file.", "error");
         return;
       }
-      const online = await checkOnlineGate();
-      if (!online) return;
+      if (!navigator.onLine) {
+        await checkOnlineGate();
+        return;
+      }
 
       const syncCard = document.getElementById("sync-status-card");
       const setConvProgress = (pct, label) => {
@@ -463,7 +465,7 @@
         document.getElementById("sync-progress-pct").textContent = `${pct}%`;
         document.getElementById("sync-progress-bar").style.width = `${pct}%`;
       };
-      setConvProgress(15, "Reading file...");
+      setConvProgress(20, "Converting file...");
 
       try {
         const targetFont = document.getElementById("target-font-select").value;
@@ -481,26 +483,42 @@
           forceShree
         };
 
-        const tConv0 = performance.now();
-        const fileKb = Math.max(1, Math.round(file.size / 1024));
-        setConvProgress(25, `Converting file... (${fileKb} KB)`);
         const convRes = await convertDocxFile(file, opts);
-        const convSec = Math.max(0.05, (performance.now() - tConv0) / 1000);
-        const convKbps = Math.max(1, Math.round(fileKb / convSec));
-        setConvProgress(55, `Converted • ${convKbps} KB/s`);
+        const isCloud = !IS_DEMO_MODE && !localPreviewBypass;
+        convRes.syncStatus = isCloud ? "syncing" : "synced";
+        convRes.syncError = "";
 
-        const origBuf = await file.arrayBuffer();
-        const fileHash = await sha256Hex(origBuf);
-        const origB64 = await blobToBase64(file);
-        const convB64 = await blobToBase64(convRes.blob);
-        const uniB64 = state.direction === "u2s" ? origB64 : convB64;
-        const shreeB64 = state.direction === "u2s" ? convB64 : origB64;
+        state.results.unshift(convRes);
+        renderResults();
+        syncCard.classList.add("hidden");
 
-        setConvProgress(85, `Syncing to cloud...`);
-        let syncFailedMsg = "";
-        if (!IS_DEMO_MODE && !localPreviewBypass) {
+        if (!isCloud) {
+          state.demoFiles.unshift({
+            file_id: "F" + Date.now(),
+            timestamp: new Date().toLocaleString(),
+            direction: state.direction,
+            original_name: file.name,
+            size_kb: Math.max(1, Math.round(convRes.sizeBytes / 1024)),
+            uniBlob: state.direction === "u2s" ? file : convRes.blob,
+            shreeBlob: state.direction === "u2s" ? convRes.blob : file
+          });
+          showToast("File converted!", "success");
+          return;
+        }
+
+        const dir = state.direction;
+        (async () => {
           try {
+            const origBuf = await file.arrayBuffer();
+            const fileHash = await sha256Hex(origBuf);
+            const [origB64, convB64] = await Promise.all([
+              blobToBase64(file),
+              blobToBase64(convRes.blob)
+            ]);
+            const uniB64 = dir === "u2s" ? origB64 : convB64;
+            const shreeB64 = dir === "u2s" ? convB64 : origB64;
             const qa = convRes.qa || { ok: true, completionPct: 100, remainingPct: 0, issueItems: 0, samples: [] };
+
             const payload = {
               action: "upload_converted",
               user_id: state.user.user_id,
@@ -508,7 +526,7 @@
               firebase_uid: state.user.firebase_uid || state.pinHash,
               email: state.user.email || "",
               original_name: file.name,
-              direction: state.direction,
+              direction: dir,
               file_hash: fileHash,
               unicode_base64: uniB64,
               shree_base64: shreeB64,
@@ -520,35 +538,23 @@
             };
             const upJson = await uploadPayloadToCloud(payload, 2);
             if (upJson && upJson.ok) {
-              convRes.driveId = state.direction === "u2s" ? upJson.shree_drive_id : upJson.unicode_drive_id;
+              convRes.driveId = dir === "u2s" ? upJson.shree_drive_id : upJson.unicode_drive_id;
               if (convRes.driveId) {
                 convRes.downloadUrl = "https://drive.google.com/uc?export=download&id=" + encodeURIComponent(convRes.driveId);
               }
+              convRes.syncStatus = "synced";
+              renderResults();
             }
           } catch (syncErr) {
-            syncFailedMsg = (syncErr && syncErr.message) ? syncErr.message : "Cloud sync failed";
-            showToast("Sync Error: " + syncFailedMsg, "error");
+            convRes.syncStatus = "error";
+            convRes.syncError = (syncErr && syncErr.message) ? syncErr.message : "Cloud sync failed";
+            renderResults();
+            showToast("Sync Error: " + convRes.syncError, "error");
           }
-        } else {
-          state.demoFiles.unshift({
-            file_id: "F" + Date.now(),
-            timestamp: new Date().toLocaleString(),
-            direction: state.direction,
-            original_name: file.name,
-            size_kb: Math.max(1, Math.round(convRes.sizeBytes / 1024)),
-            uniBlob: state.direction === "u2s" ? file : convRes.blob,
-            shreeBlob: state.direction === "u2s" ? convRes.blob : file
-          });
-        }
-
-        setConvProgress(100, syncFailedMsg ? `Converted (Sync Error: ${syncFailedMsg})` : "File converted successfully!");
-        state.results.unshift(convRes);
-        renderResults();
-        if (!syncFailedMsg) showToast("File converted & synced!", "success");
+        })();
       } catch (err) {
-        showToast(err.message || "Error converting file", "error");
-      } finally {
         syncCard.classList.add("hidden");
+        showToast(err.message || "Error converting file", "error");
       }
     }
 
@@ -564,6 +570,13 @@
                   <div class="text-slate-900 font-medium truncate font-devanagari">→ ${escapeHtml(sm.after)}</div>
                 </div>`).join("")}
             </div>` : "";
+        const syncBadge = r.syncStatus === "syncing"
+          ? `<span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-sky-100 text-sky-700">Syncing...</span>`
+          : r.syncStatus === "synced"
+            ? `<span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-700">Cloud Synced</span>`
+            : r.syncStatus === "error"
+              ? `<span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-rose-100 text-rose-700">Sync Error: ${escapeHtml(r.syncError || "Failed")}</span>`
+              : "";
         return `
         <div class="liquid-glass rounded-[22px] p-4 space-y-1">
           <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -572,6 +585,7 @@
               <div class="text-xs text-slate-500 mt-0.5 flex flex-wrap items-center gap-1.5">
                 <span>${Math.max(1, Math.round(r.sizeBytes / 1024))} KB • ${r.elapsedMs} ms • ${r.runsConverted} runs</span>
                 ${r.qa ? `<span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold ${r.qa.issueItems === 0 ? "bg-emerald-100 text-emerald-700" : "bg-amber-100 text-amber-800"}">${r.qa.completionPct}% Clean${r.qa.remainingPct > 0 ? ` • ${r.qa.remainingPct}% Left (${r.qa.issueItems})` : ""}</span>` : ""}
+                ${syncBadge}
               </div>
             </div>
             <div class="flex gap-2 shrink-0">

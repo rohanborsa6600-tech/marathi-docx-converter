@@ -445,14 +445,18 @@
           const upRes = await fetch(API_URL, {
             method: "POST",
             redirect: "follow",
+            cache: "no-store",
+            headers: { "Content-Type": "text/plain;charset=utf-8" },
             body: JSON.stringify(payload)
           });
-          const upJson = await upRes.json();
+          const text = await upRes.text();
+          let upJson = null;
+          try { upJson = JSON.parse(text); } catch {}
           if (upJson && upJson.ok) return upJson;
           throw new Error((upJson && upJson.error) || `Server error (${upRes.status})`);
         } catch (err) {
           if (attempt === retries) throw err;
-          await new Promise((r) => setTimeout(r, 900 * (attempt + 1)));
+          await new Promise((r) => setTimeout(r, 1200 * (attempt + 1)));
         }
       }
       return null;
@@ -516,7 +520,7 @@
           file_id: localKey,
           local_key: localKey,
           local_only: true,
-          timestamp: new Date().toLocaleString(),
+          timestamp: new Date().toISOString(),
           direction: state.direction,
           original_name: file.name,
           size_kb: Math.max(1, Math.round(convRes.sizeBytes / 1024))
@@ -739,6 +743,25 @@
       }
     }
 
+    function formatIndiaTime(ts) {
+      if (!ts) return "";
+      try {
+        const d = new Date(ts);
+        if (isNaN(d.getTime())) return String(ts);
+        return d.toLocaleString("en-IN", {
+          timeZone: "Asia/Kolkata",
+          day: "2-digit",
+          month: "short",
+          year: "numeric",
+          hour: "2-digit",
+          minute: "2-digit",
+          hour12: true
+        });
+      } catch {
+        return String(ts);
+      }
+    }
+
     function renderMyFiles(files, isDemo) {
       const listEl = document.getElementById("my-files-list");
       if (files.length === 0) {
@@ -749,7 +772,7 @@
         <div class="liquid-glass rounded-[22px] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <div class="font-semibold text-sm text-slate-900">${escapeHtml(f.original_name)}</div>
-            <div class="text-xs text-slate-500 mt-0.5">${escapeHtml(f.timestamp)} • ${f.size_kb} KB ${f.local_key ? "• Saved Offline" : ""}</div>
+            <div class="text-xs text-slate-500 mt-0.5">${escapeHtml(formatIndiaTime(f.timestamp))} • ${f.size_kb} KB ${f.local_key ? "• Saved Offline" : ""}</div>
           </div>
           <div class="flex gap-2">
             <button type="button" data-fidx="${idx}" data-kind="uni" class="btn-cloud-dl px-3 py-1.5 rounded-lg bg-indigo-50 text-indigo-700 text-xs font-semibold hover:bg-indigo-100">Unicode</button>

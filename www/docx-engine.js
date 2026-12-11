@@ -6,6 +6,9 @@ const M_NS = "http://schemas.openxmlformats.org/officeDocument/2006/math";
 const XML_NS = "http://www.w3.org/XML/1998/namespace";
 const SHREE_FONT_RE = /shree[-_\s]?dev|shree[-_\s]?0?\d{3,4}|shree7|shreelipi|dv_me_shree/i;
 const SHREE_BOLD_FONT_RE = /0?709\b/i;
+const SAKAL_FONT_RE = /kinloc\s*1041(?:reg|bold)?|sakal\s*lipi/i;
+const SAKAL_BOLD_FONT_RE = /kinloc\s*1041\s*bold/i;
+function isSakalFontName(fontName) { return Boolean(fontName && SAKAL_FONT_RE.test(fontName)); }
 const UNICODE_DEV_FONT_RE = /mangal|noto|kokila|aparajita|nirmala|utsaah|lohit|kohinoor\s*devanagari|poppins/i;
 const NON_CONVERT_FONT_RE = /wingdings|webdings|symbol|zapf\s*dingbats|marlett|mt\s*extra|cambria\s*math|segoe\s*ui\s*symbol|segoe\s*ui\s*emoji|apple\s*color\s*emoji|shree[-_\s]?(guj|tam|tel|kan|mal|ben|ori|pun|ass)/i;
 const NON_DEV_INDIC_RE = /[\u0980-\u0DFF]/;
@@ -836,7 +839,7 @@ async function convertDocxFile(file, options) {
             continue;
           }
 
-          pendingJobs.push({ doc, rEl, tNode, text: origText, path, targetFont: runTargetFont, ensureBold: hasBoldSakalFont && isUniDst });
+          pendingJobs.push({ doc, rEl, tNode, text: origText, path, targetFont: runTargetFont });
         }
       } else if (isSakalSrc) {
         const hasBoldSakalFont = runFontNames.some((n) => SAKAL_BOLD_FONT_RE.test(n));
@@ -848,7 +851,7 @@ async function convertDocxFile(file, options) {
           if (NON_DEV_INDIC_RE.test(origText)) continue;
           if (DEVANAGARI_RE.test(origText) && !/[;÷]/.test(origText) && !/[A-Za-z]/.test(origText)) continue;
           if (!/[A-Za-z;÷\u00C0-\u00FF&]/.test(origText)) continue;
-          pendingJobs.push({ doc, rEl, tNode, text: origText, path, targetFont: runTargetFont });
+          pendingJobs.push({ doc, rEl, tNode, text: origText, path, targetFont: runTargetFont, ensureBold: hasBoldSakalFont && isUniDst });
         }
       } else {
         for (const tNode of tNodes) {

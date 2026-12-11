@@ -1,10 +1,11 @@
 // =========================================================================
-// DOCX XML ENGINE (High-Speed Worker-Backed + Auto Font Detect + Progress) — v3.4
+// DOCX XML ENGINE (High-Speed Worker-Backed + Auto Font Detect + Progress) — v3.5
 // =========================================================================
 const W_NS = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
 const M_NS = "http://schemas.openxmlformats.org/officeDocument/2006/math";
 const XML_NS = "http://www.w3.org/XML/1998/namespace";
 const SHREE_FONT_RE = /shree[-_\s]?dev|shree[-_\s]?0?\d{3,4}|shree7|shreelipi|dv_me_shree/i;
+const SHREE_BOLD_FONT_RE = /0?709\b/i;
 const UNICODE_DEV_FONT_RE = /mangal|noto|kokila|aparajita|nirmala|utsaah|lohit|kohinoor\s*devanagari|poppins/i;
 const NON_CONVERT_FONT_RE = /wingdings|webdings|symbol|zapf\s*dingbats|marlett|mt\s*extra|cambria\s*math|segoe\s*ui\s*symbol|segoe\s*ui\s*emoji|apple\s*color\s*emoji/i;
 const DEVANAGARI_RE = /[\u0900-\u097F]/;
@@ -61,6 +62,137 @@ function getPreferredLatinFont(rEl, docDefaultLatin = "Calibri") {
     }
   }
   return docDefaultLatin || "Calibri";
+}
+
+function readBoldFlagFromRPr(rPr) {
+  if (!rPr) return null;
+  for (const tag of ["b", "bCs"]) {
+    for (const ch of Array.from(rPr.childNodes)) {
+      if (ch.nodeType === 1 && ch.localName === tag && ch.namespaceURI === W_NS) {
+        const val = (ch.getAttributeNS(W_NS, "val") || ch.getAttribute("w:val") || "").toLowerCase();
+        if (val === "0" || val === "false" || val === "off") return false;
+        return true;
+      }
+    }
+  }
+  return null;
+}
+
+function collectBoldStyleIds(stylesDoc) {
+  const boldMap = new Map();
+  if (!stylesDoc) return new Set();
+  const styles = Array.from(stylesDoc.getElementsByTagNameNS(W_NS, "style"));
+  const basedOnMap = new Map();
+
+  for (const st of styles) {
+    const id = st.getAttributeNS(W_NS, "styleId") || st.getAttribute("w:styleId");
+    if (!id) continue;
+    const basedOnEl = st.getElementsByTagNameNS(W_NS, "basedOn")[0];
+    if (basedOnEl) {
+      const parentId = basedOnEl.getAttributeNS(W_NS, "val") || basedOnEl.getAttribute("w:val");
+      if (parentId) basedOnMap.set(id, parentId);
+    }
+    let directRPr = null;
+    for (const ch of Array.from(st.childNodes)) {
+      if (ch.nodeType === 1 && ch.localName === "rPr" && ch.namespaceURI === W_NS) {
+        directRPr = ch;
+        break;
+      }
+    }
+    const flag = readBoldFlagFromRPr(directRPr);
+    if (flag !== null) boldMap.set(id, flag);
+  }
+
+  const resolved = new Set();
+  for (const st of styles) {
+    const id = st.getAttributeNS(W_NS, "styleId") || st.getAttribute("w:styleId");
+    if (!id) continue;
+    let cur = id;
+    let depth = 0;
+    while (cur && depth < 10) {
+      if (boldMap.has(cur)) {
+        if (boldMap.get(cur) === true) resolved.add(id);
+        break;
+      }
+      cur = basedOnMap.get(cur);
+      depth++;
+    }
+  }
+  return resolved;
+}
+
+function isRunBold(rEl, boldStyleIds) {
+  let rPr = null;
+  for (const ch of Array.from(rEl.childNodes)) {
+    if (ch.nodeType === 1 && ch.localName === "rPr" && ch.namespaceURI === W_NS) {
+      rPr = ch;
+      break;
+    }
+  }
+
+  const directFlag = readBoldFlagFromRPr(rPr);
+  if (directFlag !== null) return directFlag;
+
+  if (rPr && boldStyleIds && boldStyleIds.size > 0) {
+    const rStyleEl = rPr.getElementsByTagNameNS(W_NS, "rStyle")[0];
+    if (rStyleEl) {
+      const rStyleId = rStyleEl.getAttributeNS(W_NS, "val") || rStyleEl.getAttribute("w:val");
+      if (rStyleId && boldStyleIds.has(rStyleId)) return true;
+    }
+  }
+
+  let cur = rEl.parentNode;
+  while (cur && cur.nodeType === 1) {
+    if (cur.localName === "p" && cur.namespaceURI === W_NS) {
+      let pPr = null;
+      for (const ch of Array.from(cur.childNodes)) {
+        if (ch.nodeType === 1 && ch.localName === "pPr" && ch.namespaceURI === W_NS) {
+          pPr = ch;
+          break;
+        }
+      }
+      if (pPr) {
+        let pRPr = null;
+        for (const ch of Array.from(pPr.childNodes)) {
+          if (ch.nodeType === 1 && ch.localName === "rPr" && ch.namespaceURI === W_NS) {
+            pRPr = ch;
+            break;
+          }
+        }
+        const pFlag = readBoldFlagFromRPr(pRPr);
+        if (pFlag !== null) return pFlag;
+
+        if (boldStyleIds && boldStyleIds.size > 0) {
+          const pStyleEl = pPr.getElementsByTagNameNS(W_NS, "pStyle")[0];
+          if (pStyleEl) {
+            const pStyleId = pStyleEl.getAttributeNS(W_NS, "val") || pStyleEl.getAttribute("w:val");
+            if (pStyleId && boldStyleIds.has(pStyleId)) return true;
+          }
+        }
+      }
+      break;
+    }
+    cur = cur.parentNode;
+  }
+
+  return false;
+}
+
+function ensureRunBoldTag(doc, rEl) {
+  let rPr = null;
+  for (const ch of Array.from(rEl.childNodes)) {
+    if (ch.nodeType === 1 && ch.localName === "rPr" && ch.namespaceURI === W_NS) {
+      rPr = ch;
+      break;
+    }
+  }
+  if (!rPr) {
+    rPr = doc.createElementNS(W_NS, "w:rPr");
+    rEl.insertBefore(rPr, rEl.firstChild);
+  }
+  if (readBoldFlagFromRPr(rPr) === null) {
+    rPr.appendChild(doc.createElementNS(W_NS, "w:b"));
+  }
 }
 
 function setRunFont(doc, rEl, fontName) {
@@ -466,10 +598,12 @@ async function convertDocxFile(file, options) {
   let docHasDefaultShreeFont = false;
   let docDefaultLatinFont = "Calibri";
   let stylesDoc = null;
+  let boldStyleIds = new Set();
   const stylesFile = zip.file("word/styles.xml");
   if (stylesFile) {
     const stylesXmlStr = await stylesFile.async("string");
     stylesDoc = parser.parseFromString(stylesXmlStr, "application/xml");
+    boldStyleIds = collectBoldStyleIds(stylesDoc);
     const rFontsList = stylesDoc.getElementsByTagNameNS(W_NS, "rFonts");
     for (const rf of Array.from(rFontsList)) {
       for (const attr of ["ascii", "hAnsi", "cs", "eastAsia"]) {
@@ -509,12 +643,24 @@ async function convertDocxFile(file, options) {
     }
   }
 
+  const u2sBoldFont =
+    options.targetFont && /0?708\b/i.test(options.targetFont)
+      ? options.targetFont.replace(/0?708\b/i, "0709")
+      : "SHREE-DEV7-0709";
+
   emit(20, `Font Detected: ${options.direction === "u2s" ? "Unicode → SHREE-DEV7" : "SHREE-DEV7 → Unicode"}`, `${partsProcessed} XML part(s)`);
 
   if (stylesDoc) {
     const rFontsList = stylesDoc.getElementsByTagNameNS(W_NS, "rFonts");
     let stylesModified = false;
     for (const rf of Array.from(rFontsList)) {
+      const parentStyle = rf.parentNode && rf.parentNode.parentNode;
+      const styleId = parentStyle && parentStyle.localName === "style"
+        ? (parentStyle.getAttributeNS(W_NS, "styleId") || parentStyle.getAttribute("w:styleId"))
+        : null;
+      const isBoldStyle = Boolean(styleId && boldStyleIds.has(styleId));
+      const shreeStyleFont = isBoldStyle ? u2sBoldFont : options.targetFont;
+
       for (const attr of ["ascii", "hAnsi", "cs", "eastAsia"]) {
         const val = rf.getAttributeNS(W_NS, attr) || rf.getAttribute("w:" + attr);
         if (options.direction === "s2u" && val && isShreeFontName(val)) {
@@ -525,7 +671,7 @@ async function convertDocxFile(file, options) {
           if (attr === "ascii" || attr === "hAnsi") {
             rf.setAttributeNS(W_NS, "w:" + attr, docDefaultLatinFont);
           } else {
-            rf.setAttributeNS(W_NS, "w:" + attr, options.targetFont);
+            rf.setAttributeNS(W_NS, "w:" + attr, shreeStyleFont);
           }
           stylesModified = true;
         }
@@ -561,10 +707,13 @@ async function convertDocxFile(file, options) {
       if (runFontNames.some(isNonConvertFontName)) continue;
 
       const hasExplicitShreeFont = runFontNames.some(isShreeFontName);
+      const hasBoldShreeFont = runFontNames.some((n) => SHREE_BOLD_FONT_RE.test(n));
       const latinFontForRun = getPreferredLatinFont(rEl, docDefaultLatinFont);
 
       if (options.direction === "u2s") {
-        // Handle multi-node or mixed-script runs cleanly
+        const boldRun = isRunBold(rEl, boldStyleIds);
+        const runTargetFont = boldRun ? u2sBoldFont : options.targetFont;
+
         if (options.preserveLatin !== false) {
           let hasMixedOrMultiT = false;
           for (const tNode of tNodes) {
@@ -599,7 +748,7 @@ async function convertDocxFile(file, options) {
                     newT.textContent = seg.text;
                     if (/^\s|\s$/.test(seg.text)) newT.setAttributeNS(XML_NS, "xml:space", "preserve");
                     newRun.appendChild(newT);
-                    pendingJobs.push({ doc, rEl: newRun, tNode: newT, text: seg.text, path });
+                    pendingJobs.push({ doc, rEl: newRun, tNode: newT, text: seg.text, path, targetFont: runTargetFont });
                   } else {
                     const cleanLatin = seg.text.replace(/[\u2060\u200C\u200D\uFEFF]/g, "");
                     newT.textContent = cleanLatin;
@@ -642,7 +791,7 @@ async function convertDocxFile(file, options) {
             continue;
           }
 
-          pendingJobs.push({ doc, rEl, tNode, text: origText, path });
+          pendingJobs.push({ doc, rEl, tNode, text: origText, path, targetFont: runTargetFont });
         }
       } else {
         for (const tNode of tNodes) {
@@ -650,6 +799,7 @@ async function convertDocxFile(file, options) {
           if (!origText.trim()) {
             if (hasExplicitShreeFont) {
               setRunFont(doc, rEl, options.targetFont);
+              if (hasBoldShreeFont) ensureRunBoldTag(doc, rEl);
             }
             continue;
           }
@@ -661,7 +811,7 @@ async function convertDocxFile(file, options) {
             (options.forceShree && !DEVANAGARI_RE.test(origText) && looksLikeShreeDevText(origText));
 
           if (!shouldConvert) continue;
-          pendingJobs.push({ doc, rEl, tNode, text: origText, path });
+          pendingJobs.push({ doc, rEl, tNode, text: origText, path, targetFont: options.targetFont, ensureBold: hasBoldShreeFont });
         }
       }
     }
@@ -695,7 +845,10 @@ async function convertDocxFile(file, options) {
     if (/^\s|\s$/.test(converted)) {
       job.tNode.setAttributeNS(XML_NS, "xml:space", "preserve");
     }
-    setRunFont(job.doc, job.rEl, options.targetFont);
+    setRunFont(job.doc, job.rEl, job.targetFont || options.targetFont);
+    if (job.ensureBold) {
+      ensureRunBoldTag(job.doc, job.rEl);
+    }
     if (previewSamples.length < 5 && job.path === "word/document.xml") {
       previewSamples.push({ before: job.text.trim(), after: converted.trim() });
     }

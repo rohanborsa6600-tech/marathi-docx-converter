@@ -124,7 +124,7 @@
     }
 
     async function triggerDownload(blob, filename, downloadUrl = "") {
-      const t0 = [invalid URL]();
+      const t0 = performance.now();
       const sizeKb = blob ? Math.max(1, Math.round(blob.size / 1024)) : 1;
       setDownloadProgress(true, 20, `Preparing file... (${sizeKb} KB)`);
 
@@ -136,7 +136,7 @@
             await cap.Filesystem.requestPermissions().catch(() => {});
           }
           const b64 = await blobToBase64(blob);
-          const tRead = Math.max(0.05, ([invalid URL]() - t0) / 1000);
+          const tRead = Math.max(0.05, (performance.now() - t0) / 1000);
           const readKbps = Math.max(1, Math.round(sizeKb / tRead));
           setDownloadProgress(true, 65, `Saving to Documents/Converter • ${readKbps} KB/s`);
 
@@ -146,23 +146,23 @@
           try {
             res = await cap.Filesystem.writeFile({
               path: "Converter/" + safeName,
-              [invalid URL] b64,
+              data: b64,
               directory: "DOCUMENTS",
               recursive: true
             });
           } catch (e1) {
             const dot = safeName.lastIndexOf(".");
-            const uniq = "_" + [invalid URL]().toString().slice(-4);
+            const uniq = "_" + Date.now().toString().slice(-4);
             savedName = dot > 0 ? safeName.slice(0, dot) + uniq + safeName.slice(dot) : safeName + uniq;
             res = await cap.Filesystem.writeFile({
               path: "Converter/" + savedName,
-              [invalid URL] b64,
+              data: b64,
               directory: "DOCUMENTS",
               recursive: true
             });
           }
 
-          const totalSec = Math.max(0.05, ([invalid URL]() - t0) / 1000);
+          const totalSec = Math.max(0.05, (performance.now() - t0) / 1000);
           const avgKbps = Math.max(1, Math.round(sizeKb / totalSec));
           setDownloadProgress(true, 100, `Saved to Documents/Converter • ${avgKbps} KB/s`);
           showToast(`Saved: Documents/Converter/${savedName}`, "success");
@@ -185,12 +185,12 @@
           let fb = document.getElementById("dl-fallback-link");
           if (!fb) {
             fb = document.createElement("a");
-            [invalid URL] = "dl-fallback-link";
+            fb.id = "dl-fallback-link";
             fb.className = "inline-block mt-1 px-3 py-1.5 rounded-xl bg-emerald-600 text-white text-xs font-semibold";
             card.appendChild(fb);
           }
           fb.href = downloadUrl;
-          [invalid URL] = "_blank";
+          fb.target = "_blank";
           fb.rel = "noopener";
           fb.removeAttribute("download");
           fb.textContent = `Tap here to download "${filename}"`;
@@ -199,7 +199,7 @@
         try {
           window.location.href = downloadUrl;
         } catch {
-          [invalid URL](downloadUrl, "_blank");
+          window.open(downloadUrl, "_blank");
         }
         showToast("Download started! Check your phone Downloads.", "success");
         setTimeout(() => {
@@ -214,10 +214,10 @@
         const url = URL.createObjectURL(blob);
         const a = document.createElement("a");
         a.href = url;
-        [invalid URL] = filename;
+        a.download = filename;
         a.rel = "noopener";
         document.body.appendChild(a);
-        [invalid URL]();
+        a.click();
         a.remove();
 
         const card = document.getElementById("download-status-card");
@@ -225,17 +225,17 @@
           let fb = document.getElementById("dl-fallback-link");
           if (!fb) {
             fb = document.createElement("a");
-            [invalid URL] = "dl-fallback-link";
+            fb.id = "dl-fallback-link";
             fb.className = "inline-block mt-1 px-3 py-1.5 rounded-xl bg-emerald-600 text-white text-xs font-semibold";
             card.appendChild(fb);
           }
           fb.href = url;
-          [invalid URL] = filename;
+          fb.download = filename;
           fb.textContent = `Tap here if "${filename}" didn't auto-download`;
           fb.classList.remove("hidden");
         }
 
-        const totalSec = Math.max(0.05, ([invalid URL]() - t0) / 1000);
+        const totalSec = Math.max(0.05, (performance.now() - t0) / 1000);
         const avgKbps = Math.max(1, Math.round(sizeKb / totalSec));
         setDownloadProgress(true, 100, `Ready • ${avgKbps} KB/s`);
         showToast("File saved! Check Downloads or tap link.", "success");
@@ -257,7 +257,7 @@
           const safeName = filename.replace(/[^a-zA-Z0-9._\-\u0900-\u097F]/g, "_");
           const res = await cap.Filesystem.writeFile({
             path: safeName,
-            [invalid URL] b64,
+            data: b64,
             directory: "CACHE",
             recursive: true
           });
@@ -313,7 +313,7 @@
         return false;
       }
       try {
-        const res = await fetch(`${API_URL}?action=ping&version=${encodeURIComponent(APP_VERSION)}&_t=${[invalid URL]()}`, { redirect: "follow" });
+        const res = await fetch(`${API_URL}?action=ping&version=${encodeURIComponent(APP_VERSION)}&_t=${Date.now()}`, { redirect: "follow" });
         const data = await res.json();
         if (!data.ok) throw new Error(data.error || "Server offline");
         document.getElementById("offline-gate").classList.add("hidden");
@@ -350,7 +350,7 @@
       state.pinHash = pinHash;
       document.getElementById("auth-screen").classList.add("hidden");
       document.getElementById("app-shell").classList.remove("hidden");
-      document.getElementById("header-user-name").textContent = `${[invalid URL]} (${user.user_id})`;
+      document.getElementById("header-user-name").textContent = `${user.name} (${user.user_id})`;
       updateDirectionUI();
       if (!IS_DEMO_MODE && !localPreviewBypass) {
         fetch(API_URL, {
@@ -501,10 +501,10 @@
           }
           await cap.LocalNotifications.schedule({
             notifications: [{
-              id: Math.floor([invalid URL]() % 1000000),
+              id: Math.floor(Date.now() % 1000000),
               title: "Conversion Complete!",
               body: `${filename} (${runsConverted} runs • ${elapsedMs} ms) saved to Documents/Converter`,
-              schedule: { at: new Date([invalid URL]() + 150) }
+              schedule: { at: new Date(Date.now() + 150) }
             }]
           });
           return;
@@ -527,7 +527,7 @@
     let queueTotalCount = 0;
 
     function handleMultipleDocxFiles(fileList) {
-      const all = Array.from(fileList || []).filter((f) => f && /\.docx$/i.test([invalid URL]));
+      const all = Array.from(fileList || []).filter((f) => f && /\.docx$/i.test(f.name));
       if (all.length === 0) {
         showToast("Please select valid .docx file(s).", "error");
         return;
@@ -567,7 +567,7 @@
     }
 
     async function handleDocxUploadAndConvert(file, qIdx = 1, qTotal = 1) {
-      if (!file || !/\.docx$/i.test([invalid URL])) {
+      if (!file || !/\.docx$/i.test(file.name)) {
         showToast("Please select a valid .docx file.", "error");
         return;
       }
@@ -598,7 +598,7 @@
 
         syncCard.classList.remove("hidden");
         const txtEl = document.getElementById("sync-status-text");
-        if (txtEl) txtEl.textContent = `${[invalid URL]} (${fileSizeKb} KB) • ${label}`;
+        if (txtEl) txtEl.textContent = `${file.name} (${fileSizeKb} KB) • ${label}`;
         const pctEl = document.getElementById("sync-progress-pct");
         if (pctEl) pctEl.textContent = `${pct}%`;
         const barEl = document.getElementById("sync-progress-bar");
@@ -606,7 +606,7 @@
         let metaEl = document.getElementById("sync-detail-meta");
         if (!metaEl && syncCard) {
           metaEl = document.createElement("div");
-          [invalid URL] = "sync-detail-meta";
+          metaEl.id = "sync-detail-meta";
           metaEl.className = "text-[11px] text-slate-600 mt-1.5 space-y-1 w-full";
           syncCard.appendChild(metaEl);
         }
@@ -628,7 +628,7 @@
             </div>`;
         }
       };
-      setConvProgress({ pct: 5, stage: "Starting conversion...", detail: [invalid URL], detectedDir: state.direction });
+      setConvProgress({ pct: 5, stage: "Starting conversion...", detail: file.name, detectedDir: state.direction });
 
       try {
         const targetFont = document.getElementById("target-font-select").value;
@@ -667,7 +667,7 @@
 
         triggerDownload(convRes.blob, convRes.outputName);
 
-        const localKey = "L_" + [invalid URL]();
+        const localKey = "L_" + Date.now();
         LocalFileDB.saveBlob(`${localKey}_${state.direction === "u2s" ? "uni" : "shree"}`, file);
         LocalFileDB.saveBlob(`${localKey}_${state.direction === "u2s" ? "shree" : "uni"}`, convRes.blob);
         const cachedList = readMyFilesCache();
@@ -677,17 +677,17 @@
           local_only: true,
           timestamp: new Date().toISOString(),
           direction: state.direction,
-          original_name: [invalid URL],
+          original_name: file.name,
           size_kb: Math.max(1, Math.round(convRes.sizeBytes / 1024))
         });
         writeMyFilesCache(cachedList);
 
         if (!isCloud) {
           state.demoFiles.unshift({
-            file_id: "F" + [invalid URL](),
+            file_id: "F" + Date.now(),
             timestamp: new Date().toLocaleString(),
             direction: state.direction,
-            original_name: [invalid URL],
+            original_name: file.name,
             size_kb: Math.max(1, Math.round(convRes.sizeBytes / 1024)),
             uniBlob: state.direction === "u2s" ? file : convRes.blob,
             shreeBlob: state.direction === "u2s" ? convRes.blob : file
@@ -711,15 +711,15 @@
             const origB64 = await blobToBase64(file);
             const uniB64 = dir === "u2s" ? origB64 : "";
             const shreeB64 = dir === "s2u" ? origB64 : "";
-            const qa = [invalid URL] || { ok: true, completionPct: 100, remainingPct: 0, issueItems: 0, samples: [] };
+            const qa = convRes.qa || { ok: true, completionPct: 100, remainingPct: 0, issueItems: 0, samples: [] };
 
             const payload = {
               action: "upload_converted",
               user_id: state.user.user_id,
               pin_hash: state.pinHash,
               firebase_uid: state.user.firebase_uid || state.pinHash,
-              email: [invalid URL] || "",
-              original_name: [invalid URL],
+              email: state.user.email || "",
+              original_name: file.name,
               direction: dir,
               file_hash: fileHash,
               unicode_base64: uniB64,
@@ -749,11 +749,11 @@
 
     function renderResults() {
       const list = document.getElementById("results-list");
-      list.innerHTML = [invalid URL]((r, i) => {
+      list.innerHTML = state.results.map((r, i) => {
         const samples = (r.previewSamples || []).slice(0, 2);
         const previewHtml = samples.length > 0
           ? `<div class="mt-3 pt-2.5 border-t border-white/60 space-y-1.5">
-              ${[invalid URL]((sm) => `
+              ${samples.map((sm) => `
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-[11px] bg-white/55 rounded-xl px-2.5 py-1.5">
                   <div class="text-slate-500 truncate font-devanagari">${escapeHtml(sm.before)}</div>
                   <div class="text-slate-900 font-medium truncate font-devanagari">→ ${escapeHtml(sm.after)}</div>
@@ -773,7 +773,7 @@
               <div class="font-semibold text-sm text-slate-900 truncate">${escapeHtml(r.outputName)}</div>
               <div class="text-xs text-slate-500 mt-0.5 flex flex-wrap items-center gap-1.5">
                 <span>${Math.max(1, Math.round(r.sizeBytes / 1024))} KB • ${r.elapsedMs} ms • ${r.runsConverted} runs</span>
-                ${[invalid URL] ? `<span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold ${r.qa.issueItems === 0 ? "bg-emerald-100 text-emerald-700" : "bg-amber-100 text-amber-800"}">${r.qa.completionPct}% Clean${r.qa.remainingPct > 0 ? ` • ${r.qa.remainingPct}% Left (${r.qa.issueItems})` : ""}</span>` : ""}
+                ${r.qa ? `<span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold ${r.qa.issueItems === 0 ? "bg-emerald-100 text-emerald-700" : "bg-amber-100 text-amber-800"}">${r.qa.completionPct}% Clean${r.qa.remainingPct > 0 ? ` • ${r.qa.remainingPct}% Left (${r.qa.issueItems})` : ""}</span>` : ""}
               </div>
             </div>
             <div class="flex gap-2 shrink-0">
@@ -813,7 +813,7 @@
       function openDB() {
         return new Promise((resolve, reject) => {
           if (!window.indexedDB) return reject(new Error("No IndexedDB"));
-          const req = [invalid URL](DB_NAME, 1);
+          const req = indexedDB.open(DB_NAME, 1);
           req.onupgradeneeded = () => {
             if (!req.result.objectStoreNames.contains(STORE)) {
               req.result.createObjectStore(STORE, { keyPath: "key" });
@@ -827,7 +827,7 @@
         try {
           const db = await openDB();
           const tx = db.transaction(STORE, "readwrite");
-          tx.objectStore(STORE).put({ key, blob, meta, savedAt: [invalid URL]() });
+          tx.objectStore(STORE).put({ key, blob, meta, savedAt: Date.now() });
         } catch {}
       }
       async function getBlob(key) {
@@ -881,7 +881,7 @@
           user_id: state.user.user_id,
           pin_hash: state.pinHash,
           firebase_uid: fbUid,
-          email: [invalid URL] || ""
+          email: state.user.email || ""
         });
         if (!data || !data.ok) throw new Error((data && data.error) || "Failed to load files");
         const cloudFiles = data.files || [];
@@ -921,7 +921,7 @@
         listEl.innerHTML = `<div class="text-xs text-slate-500 p-6 text-center bg-white rounded-2xl border border-slate-200">No converted files yet.</div>`;
         return;
       }
-      listEl.innerHTML = [invalid URL]((f, idx) => `
+      listEl.innerHTML = files.map((f, idx) => `
         <div class="liquid-glass rounded-[22px] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <div class="font-semibold text-sm text-slate-900">${escapeHtml(f.original_name)}</div>
@@ -958,7 +958,7 @@
             showToast(`This ${kind === "uni" ? "Unicode" : "Shree-Dev"} file is not available.`, "error");
             return;
           }
-          const tDl0 = [invalid URL]();
+          const tDl0 = performance.now();
           setDownloadProgress(true, 25, "Downloading file...");
           try {
             const fbUid = state.user.firebase_uid || state.pinHash;
@@ -967,12 +967,12 @@
               user_id: state.user.user_id,
               pin_hash: state.pinHash,
               firebase_uid: fbUid,
-              email: [invalid URL] || "",
+              email: state.user.email || "",
               drive_id: driveId
             });
             if (d && d.ok) {
               const dlBlob = d.base64 ? base64ToBlob(d.base64, d.mimeType) : null;
-              const dlSec = Math.max(0.1, ([invalid URL]() - tDl0) / 1000);
+              const dlSec = Math.max(0.1, (performance.now() - tDl0) / 1000);
               const dlKbps = dlBlob ? Math.max(1, Math.round((dlBlob.size / 1024) / dlSec)) : 0;
               setDownloadProgress(true, 95, dlKbps ? `Downloaded • ${dlKbps} KB/s` : "Opening download...");
               triggerDownload(dlBlob, d.filename || f.original_name, "");
@@ -1002,7 +1002,7 @@
       try {
         let tok = localStorage.getItem("adx_device_token_v3");
         if (!tok) {
-          tok = "ADX-" + Math.random().toString(36).substring(2, 6).toUpperCase() + "-" + [invalid URL]().toString(36).slice(-4).toUpperCase();
+          tok = "ADX-" + Math.random().toString(36).substring(2, 6).toUpperCase() + "-" + Date.now().toString(36).slice(-4).toUpperCase();
           localStorage.setItem("adx_device_token_v3", tok);
         }
         return tok;
@@ -1014,7 +1014,7 @@
     async function syncRemoteJodaksharPatch() {
       if (IS_DEMO_MODE) return;
       try {
-        const res = await fetch(`${API_URL}?action=get_patch&_t=${[invalid URL]()}`, { redirect: "follow" });
+        const res = await fetch(`${API_URL}?action=get_patch&_t=${Date.now()}`, { redirect: "follow" });
         const data = await res.json();
         if (data && data.ok && Array.isArray(data.rules)) {
           state.remotePatches = data.rules;
@@ -1026,7 +1026,7 @@
       apiKey: "AIzaSyCONEXcisMjbJyS8h-zq4x6FhRvSYPmZE8",
       authDomain: "marathi-docx-converter-12933.firebaseapp.com",
       projectId: "marathi-docx-converter-12933",
-      storageBucket: "marathi-docx-converter-12933.[invalid URL]",
+      storageBucket: "marathi-docx-converter-12933.firebasestorage.app",
       messagingSenderId: "143419325285",
       appId: "1:143419325285:web:010729a47bffc9550b7f8c",
       measurementId: "G-MQNE8DBS4Z"
@@ -1050,8 +1050,8 @@
       if (btnTxt) btnTxt.textContent = "Signing in...";
       try {
         const idToken = await fbUser.getIdToken();
-        const name = fbUser.displayName || ([invalid URL] ? fbUser.email.split("@")[0] : "User");
-        const email = [invalid URL] || "";
+        const name = fbUser.displayName || (fbUser.email ? fbUser.email.split("@")[0] : "User");
+        const email = fbUser.email || "";
         const uid = fbUser.uid;
         const photoUrl = fbUser.photoURL || "";
         if (IS_DEMO_MODE || localPreviewBypass) {
@@ -1164,7 +1164,7 @@
         let modal = document.getElementById("whats-new-modal");
         if (!modal) {
           modal = document.createElement("div");
-          [invalid URL] = "whats-new-modal";
+          modal.id = "whats-new-modal";
           modal.className = "fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm";
           modal.innerHTML = `
             <div class="w-full max-w-lg rounded-[28px] bg-white/95 backdrop-blur-xl border border-white/80 shadow-2xl p-5 sm:p-6 text-slate-800 max-h-[88vh] overflow-y-auto">
@@ -1215,7 +1215,7 @@
           };
           modal.querySelector("#btn-close-whats-new-x").addEventListener("click", closeModal);
           modal.querySelector("#btn-whats-new-ok").addEventListener("click", closeModal);
-          modal.addEventListener("click", (e) => { if ([invalid URL] === modal) closeModal(); });
+          modal.addEventListener("click", (e) => { if (e.target === modal) closeModal(); });
         } else {
           modal.classList.remove("hidden");
         }
@@ -1235,7 +1235,7 @@
         if (legacyForm) legacyForm.classList.add("hidden");
 
         const box = document.createElement("div");
-        [invalid URL] = "inapp-auth-box";
+        box.id = "inapp-auth-box";
         box.className = "space-y-3.5";
         box.innerHTML = `
           <div class="flex rounded-2xl bg-slate-100/80 p-1 text-xs font-bold">
@@ -1398,7 +1398,7 @@
       } catch {}
 
       const saved = loadSession();
-      if (saved && saved.user && saved.user.firebase_uid && [invalid URL]Hash) {
+      if (saved && saved.user && saved.user.firebase_uid && saved.pinHash) {
         enterApp(saved.user, saved.pinHash);
       } else if (saved) {
         clearSession();
@@ -1445,8 +1445,8 @@
       const dz = document.getElementById("drop-zone");
       const fi = document.getElementById("file-input");
       if (fi) fi.setAttribute("multiple", "multiple");
-      document.getElementById("btn-browse").addEventListener("click", (e) => { e.stopPropagation(); [invalid URL](); });
-      dz.addEventListener("click", () => [invalid URL]());
+      document.getElementById("btn-browse").addEventListener("click", (e) => { e.stopPropagation(); fi.click(); });
+      dz.addEventListener("click", () => fi.click());
       fi.addEventListener("change", async (e) => { await handleMultipleDocxFiles(e.target.files); fi.value = ""; });
       dz.addEventListener("dragover", (e) => { e.preventDefault(); dz.classList.add("drop-active"); });
       dz.addEventListener("dragleave", () => dz.classList.remove("drop-active"));
@@ -1460,12 +1460,12 @@
           if (navigator.clipboard && navigator.clipboard.writeText) {
             await navigator.clipboard.writeText(out.value);
           } else {
-            [invalid URL]();
+            out.select();
             document.execCommand("copy");
           }
           showToast("Copied to clipboard!", "success");
         } catch {
-          [invalid URL]();
+          out.select();
           document.execCommand("copy");
           showToast("Copied to clipboard!", "success");
         }
@@ -1482,7 +1482,7 @@
           modal.classList.remove("hidden");
         });
         closeX.addEventListener("click", () => modal.classList.add("hidden"));
-        modal.addEventListener("click", (e) => { if ([invalid URL] === modal) modal.classList.add("hidden"); });
+        modal.addEventListener("click", (e) => { if (e.target === modal) modal.classList.add("hidden"); });
 
         submitBtn.addEventListener("click", async () => {
           const wrong = document.getElementById("report-wrong-word").value.trim();
@@ -1538,7 +1538,7 @@
         const footerLinks = document.querySelector("footer .flex") || document.querySelector("footer");
         if (footerLinks && !document.getElementById("btn-whats-new-link")) {
           const wnBtn = document.createElement("button");
-          [invalid URL] = "btn-whats-new-link";
+          wnBtn.id = "btn-whats-new-link";
           wnBtn.type = "button";
           wnBtn.className = "text-xs font-semibold text-indigo-600 hover:underline ml-2";
           wnBtn.textContent = "What's New";

@@ -1,5 +1,5 @@
 // =========================================================================
-// DOCX XML ENGINE (High-Speed Worker-Backed + Auto Font Detect + Progress) — v3.6
+// DOCX XML ENGINE (High-Speed Worker-Backed + Auto Font Detect + Progress) — v3.7
 // =========================================================================
 const W_NS = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
 const M_NS = "http://schemas.openxmlformats.org/officeDocument/2006/math";
@@ -362,16 +362,15 @@ function cloneRunSkeletonWithoutContent(rEl) {
 
 const SHREE_SPECIAL_CHAR_RE = /[$>{}\[\]|©ª§±…¶^_~\u0080-\u024F\u2018-\u203A]/;
 const COMMON_ENGLISH_WORD_RE = /\b(the|and|for|with|that|this|from|have|has|was|were|are|you|your|not|but|can|will|what|when|where|which|who|how|into|about|more|some|such|only|also|very|than|then|there|their|these|those|been|being|would|could|should|page|chapter|note|english|meaning|copyright|all|rights|reserved|email|http|https|www|com|org|pdf|docx)\b/gi;
-const DEV_IMPOSSIBLE_WORD_START_RE = /(?:^|[\s(\[{"'“‘])[\u093E-\u094D\u0901-\u0903]/;
 
-function isLikelyEnglishRunInS2U(origText, convertedText) {
+function isLikelyEnglishRunInS2U(origText) {
   if (!origText || !LATIN_LETTER_RE.test(origText)) return false;
   if (SHREE_SPECIAL_CHAR_RE.test(origText)) return false;
   if (/https?:\/\/|www\.|[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/.test(origText)) return true;
+  const words = origText.trim().split(/\s+/);
+  if (words.length < 3) return false;
   const engMatches = origText.match(COMMON_ENGLISH_WORD_RE);
-  if (engMatches && engMatches.length >= 2) return true;
-  if (convertedText && DEV_IMPOSSIBLE_WORD_START_RE.test(convertedText)) return true;
-  return false;
+  return Boolean(engMatches && engMatches.length >= 2);
 }
 
 function looksLikeShreeDevText(text) {
@@ -864,7 +863,7 @@ async function convertDocxFile(file, options) {
   for (const job of pendingJobs) {
     const idx = uniqueMap.get(job.text);
     const converted = convertedUnique[idx] ?? job.text;
-    if (options.direction === "s2u" && isLikelyEnglishRunInS2U(job.text, converted)) {
+    if (options.direction === "s2u" && isLikelyEnglishRunInS2U(job.text)) {
       setRunFont(job.doc, job.rEl, job.latinFont || docDefaultLatinFont);
       continue;
     }
@@ -885,13 +884,56 @@ async function convertDocxFile(file, options) {
   emit(85, "Merging & QA cleanup...", "Polishing matras & XML");
   for (const { path, doc } of parsedDocs) {
     if (options.direction === "s2u") {
+      const C_DEV_STR = "[\u0915-\u0939\u0958-\u095F\u0933]";
+      const RE_LEADING_CLUSTER = new RegExp(`^((?:${C_DEV_STR}\u093C?\u094D)*${C_DEV_STR}\u093C?)([\s\S]*)$`);
+      const RE_LEADING_CONS = new RegExp(`^(${C_DEV_STR})([\s\S]*)$`);
+
       const allP = doc.getElementsByTagNameNS(W_NS, "p");
       for (let pi = 0; pi < allP.length; pi++) {
-        const allT = allP[pi].getElementsByTagNameNS(W_NS, "t");
+        const allT = Array.from(allP[pi].getElementsByTagNameNS(W_NS, "t"));
         for (let ti = 1; ti < allT.length; ti++) {
-          const prev = allT[ti - 1].textContent || "";
-          const curr = allT[ti].textContent || "";
-          if (prev.endsWith("ा") && curr.startsWith("े")) {
+          let prev = allT[ti - 1].textContent || "";
+          let curr = allT[ti].textContent || "";
+          if (!prev || !curr) continue;
+
+          // Fix detached nukta (़) at end of prev run before a consonant in curr run
+          if (prev.endsWith("\u093C")) {
+            const mC = curr.match(RE_LEADING_CONS);
+            if (mC) {
+              prev = prev.slice(0, -1);
+              curr = mC[1] + "\u093C" + mC[2];
+              allT[ti - 1].textContent = prev;
+              allT[ti].textContent = curr;
+            }
+          }
+
+          // Fix detached short-i (ि / िं) at end of prev run before a consonant cluster in curr run
+          if (prev.endsWith("\u093F\u0902")) {
+            const mCl = curr.match(RE_LEADING_CLUSTER);
+            if (mCl) {
+              prev = prev.slice(0, -2);
+              curr = mCl[1] + "\u093F\u0902" + mCl[2];
+              allT[ti - 1].textContent = prev;
+              allT[ti].textContent = curr;
+            }
+          } else if (prev.endsWith("\u093F")) {
+            const mCl = curr.match(RE_LEADING_CLUSTER);
+            if (mCl) {
+              prev = prev.slice(0, -1);
+              curr = mCl[1] + "\u093F" + mCl[2];
+              allT[ti - 1].textContent = prev;
+              allT[ti].textContent = curr;
+            }
+          }
+
+          // Fix split अ + ा/े/ै/ो/ौ across runs
+          if (prev.endsWith("अ") && curr.startsWith("ा")) {
+            allT[ti - 1].textContent = prev.slice(0, -1) + "आ";
+            allT[ti].textContent = curr.slice(1);
+          } else if (prev.endsWith("अ") && curr.startsWith("े")) {
+            allT[ti - 1].textContent = prev.slice(0, -1) + "ए";
+            allT[ti].textContent = curr.slice(1);
+          } else if (prev.endsWith("ा") && curr.startsWith("े")) {
             allT[ti - 1].textContent = prev.slice(0, -1) + "ो";
             allT[ti].textContent = curr.slice(1);
           } else if (prev.endsWith("ा") && curr.startsWith("ै")) {

@@ -6,9 +6,6 @@ const M_NS = "http://schemas.openxmlformats.org/officeDocument/2006/math";
 const XML_NS = "http://www.w3.org/XML/1998/namespace";
 const SHREE_FONT_RE = /shree[-_\s]?dev|shree[-_\s]?0?\d{3,4}|shree7|shreelipi|dv_me_shree/i;
 const SHREE_BOLD_FONT_RE = /0?709\b/i;
-const SAKAL_FONT_RE = /kinloc\s*1041(?:reg|bold)?|sakal\s*lipi/i;
-const SAKAL_BOLD_FONT_RE = /kinloc\s*1041\s*bold/i;
-function isSakalFontName(fontName) { return Boolean(fontName && SAKAL_FONT_RE.test(fontName)); }
 const UNICODE_DEV_FONT_RE = /mangal|noto|kokila|aparajita|nirmala|utsaah|lohit|kohinoor\s*devanagari|poppins/i;
 const NON_CONVERT_FONT_RE = /wingdings|webdings|symbol|zapf\s*dingbats|marlett|mt\s*extra|cambria\s*math|segoe\s*ui\s*symbol|segoe\s*ui\s*emoji|apple\s*color\s*emoji|shree[-_\s]?(guj|tam|tel|kan|mal|ben|ori|pun|ass)/i;
 const NON_DEV_INDIC_RE = /[\u0980-\u0DFF]/;
@@ -650,8 +647,8 @@ async function convertDocxFile(file, options) {
     parsedDocs.push({ path, doc });
   }
 
-  // Auto Font Detection (only between u2s and s2u; respect explicit Sakal Lipi directions)
-  if (options.autoDetect !== false && (options.direction === "u2s" || options.direction === "s2u")) {
+  // Auto Font Detection
+  if (options.autoDetect !== false) {
     const detected = detectDocumentDirection(parsedDocs, docHasDefaultShreeFont, options.direction);
     if (detected !== options.direction) {
       options.direction = detected;
@@ -660,38 +657,12 @@ async function convertDocxFile(file, options) {
     }
   }
 
-  const dir = options.direction || "u2s";
-  const isUniSrc = dir === "u2s" || dir === "uni2sakal";
-  const isShreeSrc = dir === "s2u" || dir === "shree2sakal";
-  const isSakalSrc = dir === "sakal2uni" || dir === "sakal2shree";
-  const isShreeDst = dir === "u2s" || dir === "sakal2shree";
-  const isUniDst = dir === "s2u" || dir === "sakal2uni";
-  const isSakalDst = dir === "uni2sakal" || dir === "shree2sakal";
-
-  const shreeTargetFont = isShreeDst
-    ? (options.targetFont && /SHREE/i.test(options.targetFont) ? options.targetFont : "SHREE-DEV7-0708")
-    : options.targetFont;
   const u2sBoldFont =
-    shreeTargetFont && /0?708\b/i.test(shreeTargetFont)
-      ? shreeTargetFont.replace(/0?708\b/i, "0709")
+    options.targetFont && /0?708/i.test(options.targetFont)
+      ? options.targetFont.replace(/0?708/i, "0709")
       : "SHREE-DEV7-0709";
-  const sakalTargetFont = isSakalDst
-    ? (options.targetFont && /KINLOC/i.test(options.targetFont) ? options.targetFont : "KINLOC1041reg")
-    : options.targetFont;
-  const sakalBoldFont =
-    sakalTargetFont && /reg\b/i.test(sakalTargetFont)
-      ? sakalTargetFont.replace(/reg\b/i, "bold")
-      : "KINLOC1041bold";
 
-  const DIR_LABELS = {
-    u2s: "Unicode → SHREE-DEV7",
-    s2u: "SHREE-DEV7 → Unicode",
-    sakal2uni: "सकळ लिपी → Unicode",
-    uni2sakal: "Unicode → सकळ लिपी",
-    sakal2shree: "सकळ लिपी → SHREE-DEV7",
-    shree2sakal: "SHREE-DEV7 → सकळ लिपी"
-  };
-  emit(20, `Mode: ${DIR_LABELS[dir] || dir}`, `${partsProcessed} XML part(s)`);
+  emit(20, `Font Detected: ${options.direction === "u2s" ? "Unicode → SHREE-DEV7" : "SHREE-DEV7 → Unicode"}`, `${partsProcessed} XML part(s)`);
 
   if (stylesDoc) {
     const rFontsList = stylesDoc.getElementsByTagNameNS(W_NS, "rFonts");
@@ -702,18 +673,14 @@ async function convertDocxFile(file, options) {
         ? (parentStyle.getAttributeNS(W_NS, "styleId") || parentStyle.getAttribute("w:styleId"))
         : null;
       const isBoldStyle = Boolean(styleId && boldStyleIds.has(styleId));
-      const shreeStyleFont = isBoldStyle ? u2sBoldFont : shreeTargetFont;
+      const shreeStyleFont = isBoldStyle ? u2sBoldFont : options.targetFont;
 
       for (const attr of ["ascii", "hAnsi", "cs", "eastAsia"]) {
         const val = rf.getAttributeNS(W_NS, attr) || rf.getAttribute("w:" + attr);
-        if (isUniDst && val && (isShreeFontName(val) || isSakalFontName(val))) {
+        if (options.direction === "s2u" && val && isShreeFontName(val)) {
           rf.setAttributeNS(W_NS, "w:" + attr, options.targetFont);
           stylesModified = true;
-        } else if (isSakalDst && val && (UNICODE_DEV_FONT_RE.test(val) || isShreeFontName(val))) {
-          const sFont = isBoldStyle ? sakalBoldFont : sakalTargetFont;
-          rf.setAttributeNS(W_NS, "w:" + attr, sFont);
-          stylesModified = true;
-        } else if (isShreeDst && val && (UNICODE_DEV_FONT_RE.test(val) || isSakalFontName(val))) {
+        } else if (options.direction === "u2s" && val && UNICODE_DEV_FONT_RE.test(val)) {
           // Keep ascii/hAnsi as Latin font in styles.xml so English runs inheriting Normal style don't break
           if (attr === "ascii" || attr === "hAnsi") {
             rf.setAttributeNS(W_NS, "w:" + attr, docDefaultLatinFont);
@@ -757,9 +724,9 @@ async function convertDocxFile(file, options) {
       const hasBoldShreeFont = runFontNames.some((n) => SHREE_BOLD_FONT_RE.test(n));
       const latinFontForRun = getPreferredLatinFont(rEl, docDefaultLatinFont);
 
-      if (isUniSrc) {
+      if (options.direction === "u2s") {
         const boldRun = isRunBold(rEl, boldStyleIds);
-        const runTargetFont = isShreeDst ? (boldRun ? u2sBoldFont : shreeTargetFont) : isSakalDst ? (boldRun ? sakalBoldFont : sakalTargetFont) : options.targetFont;
+        const runTargetFont = boldRun ? u2sBoldFont : options.targetFont;
 
         if (options.preserveLatin !== false) {
           let hasMixedOrMultiT = false;
@@ -841,18 +808,6 @@ async function convertDocxFile(file, options) {
 
           pendingJobs.push({ doc, rEl, tNode, text: origText, path, targetFont: runTargetFont });
         }
-      } else if (isSakalSrc) {
-        const hasBoldSakalFont = runFontNames.some((n) => SAKAL_BOLD_FONT_RE.test(n));
-        const boldRun = hasBoldSakalFont || isRunBold(rEl, boldStyleIds);
-        const runTargetFont = isShreeDst ? (boldRun ? u2sBoldFont : shreeTargetFont) : options.targetFont;
-        for (const tNode of tNodes) {
-          const origText = tNode.textContent || "";
-          if (!origText.trim()) continue;
-          if (NON_DEV_INDIC_RE.test(origText)) continue;
-          if (DEVANAGARI_RE.test(origText) && !/[;÷]/.test(origText) && !/[A-Za-z]/.test(origText)) continue;
-          if (!/[A-Za-z;÷\u00C0-\u00FF&]/.test(origText)) continue;
-          pendingJobs.push({ doc, rEl, tNode, text: origText, path, targetFont: runTargetFont, ensureBold: hasBoldSakalFont && isUniDst });
-        }
       } else {
         for (const tNode of tNodes) {
           const origText = tNode.textContent || "";
@@ -881,8 +836,7 @@ async function convertDocxFile(file, options) {
             (options.forceShree && looksLikeShreeDevText(origText));
 
           if (!shouldConvert) continue;
-          const s2DstFont = isSakalDst ? ((hasBoldShreeFont || isRunBold(rEl, boldStyleIds)) ? sakalBoldFont : sakalTargetFont) : options.targetFont;
-          pendingJobs.push({ doc, rEl, tNode, text: origText, path, targetFont: s2DstFont, ensureBold: isUniDst && hasBoldShreeFont, latinFont: latinFontForRun });
+          pendingJobs.push({ doc, rEl, tNode, text: origText, path, targetFont: options.targetFont, ensureBold: hasBoldShreeFont, latinFont: latinFontForRun });
         }
       }
     }
@@ -912,7 +866,7 @@ async function convertDocxFile(file, options) {
   for (const job of pendingJobs) {
     const idx = uniqueMap.get(job.text);
     const converted = convertedUnique[idx] ?? job.text;
-    if (isShreeSrc && isUniDst && isLikelyEnglishRunInS2U(job.text)) {
+    if (options.direction === "s2u" && isLikelyEnglishRunInS2U(job.text)) {
       setRunFont(job.doc, job.rEl, job.latinFont || docDefaultLatinFont);
       continue;
     }
@@ -932,7 +886,7 @@ async function convertDocxFile(file, options) {
 
   emit(85, "Merging & QA cleanup...", "Polishing matras & XML");
   for (const { path, doc } of parsedDocs) {
-    if (isUniDst) {
+    if (options.direction === "s2u") {
       const C_DEV_STR = "[\u0915-\u0939\u0958-\u095F\u0933]";
       const RE_LEADING_CLUSTER = new RegExp(`^((?:${C_DEV_STR}\u093C?\u094D)*${C_DEV_STR}\u093C?)([\\s\\S]*)$`);
       const RE_LEADING_CONS = new RegExp(`^(${C_DEV_STR})([\\s\\S]*)$`);
@@ -1037,7 +991,7 @@ async function convertDocxFile(file, options) {
 
   const elapsedMs = Math.round(performance.now() - t0);
   const baseName = file.name.replace(/\.docx$/i, "");
-  const suffix = isShreeDst ? "_ShreeDev0708" : isUniDst ? "_Unicode" : "_SakalLipi";
+  const suffix = options.direction === "u2s" ? "_ShreeDev0708" : "_Unicode";
   emit(100, "Conversion Complete!", `${runsConverted} runs • ${elapsedMs} ms`);
 
   return {

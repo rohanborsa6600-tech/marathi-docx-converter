@@ -1,5 +1,5 @@
 // =========================================================================
-// DOCX XML ENGINE (High-Speed Worker-Backed + Auto Font Detect + Progress) — v3.8.1
+// DOCX XML ENGINE (High-Speed Worker-Backed + Auto Font Detect + Progress) — v3.8.2
 // =========================================================================
 const W_NS = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
 const M_NS = "http://schemas.openxmlformats.org/officeDocument/2006/math";
@@ -888,8 +888,8 @@ async function convertDocxFile(file, options) {
   for (const { path, doc } of parsedDocs) {
     if (options.direction === "s2u") {
       const C_DEV_STR = "[\u0915-\u0939\u0958-\u095F\u0933]";
-      const RE_LEADING_CLUSTER = new RegExp(`^((?:${C_DEV_STR}\u093C?\u094D)*${C_DEV_STR}\u093C?)([\s\S]*)$`);
-      const RE_LEADING_CONS = new RegExp(`^(${C_DEV_STR})([\s\S]*)$`);
+      const RE_LEADING_CLUSTER = new RegExp(`^((?:${C_DEV_STR}\u093C?\u094D)*${C_DEV_STR}\u093C?)([\\s\\S]*)$`);
+      const RE_LEADING_CONS = new RegExp(`^(${C_DEV_STR})([\\s\\S]*)$`);
 
       const allP = doc.getElementsByTagNameNS(W_NS, "p");
       for (let pi = 0; pi < allP.length; pi++) {
@@ -910,8 +910,24 @@ async function convertDocxFile(file, options) {
             }
           }
 
-          // Fix detached short-i (ि / िं) at end of prev run before a consonant cluster in curr run
-          if (prev.endsWith("\u093F\u0902")) {
+          // Fix detached short-i (ि / िं / ि़ / ि़ं) at end of prev run before a consonant cluster in curr run
+          if (prev.endsWith("\u093F\u093C\u0902")) {
+            const mCl = curr.match(RE_LEADING_CLUSTER);
+            if (mCl) {
+              prev = prev.slice(0, -3);
+              curr = mCl[1] + "\u093C\u093F\u0902" + mCl[2];
+              allT[ti - 1].textContent = prev;
+              allT[ti].textContent = curr;
+            }
+          } else if (prev.endsWith("\u093F\u093C")) {
+            const mCl = curr.match(RE_LEADING_CLUSTER);
+            if (mCl) {
+              prev = prev.slice(0, -2);
+              curr = mCl[1] + "\u093C\u093F" + mCl[2];
+              allT[ti - 1].textContent = prev;
+              allT[ti].textContent = curr;
+            }
+          } else if (prev.endsWith("\u093F\u0902")) {
             const mCl = curr.match(RE_LEADING_CLUSTER);
             if (mCl) {
               prev = prev.slice(0, -2);

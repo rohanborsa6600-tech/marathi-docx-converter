@@ -699,6 +699,19 @@
           return;
         }
 
+        if (convRes.qa && convRes.qa.issueItems > 0 && Array.isArray(convRes.qa.samples) && convRes.qa.samples.length > 0) {
+          fetch(API_URL, {
+            method: "POST",
+            body: JSON.stringify({
+              action: "report_word",
+              wrong_word: `[AUTO-QA:${state.direction}:${convRes.qa.issueItems}] ${convRes.qa.samples.slice(0, 3).join(" | ").slice(0, 350)}`,
+              right_word: `${file.name} (${convRes.qa.completionPct}% clean)`,
+              device_id: getSingleDeviceToken(),
+              user_id: state.user ? state.user.user_id : "guest"
+            })
+          }).catch(() => {});
+        }
+
         if (file.size > 4 * 1024 * 1024) {
           convRes.syncStatus = "synced";
           renderResults();

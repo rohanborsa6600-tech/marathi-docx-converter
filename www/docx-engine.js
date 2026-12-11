@@ -1,5 +1,5 @@
 // =========================================================================
-// DOCX XML ENGINE (High-Speed Worker-Backed + Auto Font Detect + Progress) — v3.8
+// DOCX XML ENGINE (High-Speed Worker-Backed + Auto Font Detect + Progress) — v3.8.1
 // =========================================================================
 const W_NS = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
 const M_NS = "http://schemas.openxmlformats.org/officeDocument/2006/math";
@@ -7,7 +7,7 @@ const XML_NS = "http://www.w3.org/XML/1998/namespace";
 const SHREE_FONT_RE = /shree[-_\s]?dev|shree[-_\s]?0?\d{3,4}|shree7|shreelipi|dv_me_shree/i;
 const SHREE_BOLD_FONT_RE = /0?709\b/i;
 const UNICODE_DEV_FONT_RE = /mangal|noto|kokila|aparajita|nirmala|utsaah|lohit|kohinoor\s*devanagari|poppins/i;
-const NON_CONVERT_FONT_RE = /wingdings|webdings|symbol|zapf\s*dingbats|marlett|mt\s*extra|cambria\s*math|segoe\s*ui\s*symbol|segoe\s*ui\s*emoji|apple\s*color\s*emoji|shree[-_\s]?(guj|tam|tel|kan|mal|ben|ori|pun|ass)|shruti|noto\s*sans\s*(gujarati|tamil|telugu|kannada|malayalam|bengali|odia|gurmukhi)/i;
+const NON_CONVERT_FONT_RE = /wingdings|webdings|symbol|zapf\s*dingbats|marlett|mt\s*extra|cambria\s*math|segoe\s*ui\s*symbol|segoe\s*ui\s*emoji|apple\s*color\s*emoji|shree[-_\s]?(guj|tam|tel|kan|mal|ben|ori|pun|ass)/i;
 const NON_DEV_INDIC_RE = /[\u0980-\u0DFF]/;
 const DEVANAGARI_RE = /[\u0900-\u097F]/;
 const LATIN_LETTER_RE = /[A-Za-z]/;

@@ -27,7 +27,13 @@ jobs:
         run: |
           npm install
           npx cap add android
-          if [ -f google-services.json ]; then cp google-services.json android/app/google-services.json; fi
+          GS_FILE=$(find . -maxdepth 3 -name "google-services.json" | head -n 1)
+          if [ -z "$GS_FILE" ]; then
+            echo "ERROR: google-services.json not found in repo!"
+            exit 1
+          fi
+          cp "$GS_FILE" android/app/google-services.json
+          echo "Copied $GS_FILE to android/app/google-services.json"
           npx cap sync android
 
       - name: Apply App Icon

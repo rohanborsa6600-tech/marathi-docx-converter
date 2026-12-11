@@ -1,24 +1,16 @@
 {
   "name": "marathi-docx-converter",
-  "version": "3.2.0",
-  "description": "Marathi Unicode <-> SHREE-DEV7-0708 DOCX Converter",
-  "main": "www/index.html",
+  "version": "1.0.0",
+  "description": "Unicode <-> SHREE-DEV7-0708 DOCX Converter",
   "scripts": {
-    "build": "echo 'Static webDir www ready'"
+    "build": "echo Ready"
   },
   "dependencies": {
+    "@capacitor-firebase/authentication": "^6.3.1",
     "@capacitor/android": "^6.1.2",
-    "@capacitor/app": "^6.0.1",
-    "@capacitor/camera": "^6.0.2",
-    "@capacitor/clipboard": "^6.0.1",
     "@capacitor/core": "^6.1.2",
     "@capacitor/filesystem": "^6.0.1",
-    "@capacitor/haptics": "^6.0.1",
-    "@capacitor/local-notifications": "^6.1.0",
-    "@capacitor/network": "^6.0.2",
-    "@capacitor/share": "^6.0.1",
-    "@capacitor/splash-screen": "^6.0.2",
-    "@capacitor/status-bar": "^6.0.1"
+    "@capacitor/share": "^6.0.1"
   },
   "devDependencies": {
     "@capacitor/cli": "^6.1.2"

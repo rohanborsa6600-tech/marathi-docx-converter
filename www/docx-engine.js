@@ -1,11 +1,14 @@
 // =========================================================================
-// DOCX XML ENGINE (High-Speed Worker-Backed + Auto Font Detect + Full Stats) — v3.3
+// DOCX XML ENGINE (High-Speed Worker-Backed + Auto Font Detect + Progress) — v3.4
 // =========================================================================
 const W_NS = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+const M_NS = "http://schemas.openxmlformats.org/officeDocument/2006/math";
 const XML_NS = "http://www.w3.org/XML/1998/namespace";
 const SHREE_FONT_RE = /shree[-_\s]?dev|shree[-_\s]?0?\d{3,4}|shree7|shreelipi|dv_me_shree/i;
-const UNICODE_DEV_FONT_RE = /mangal|noto|kokila|aparajita|nirmala|segoe ui symbol|utsaah/i;
+const UNICODE_DEV_FONT_RE = /mangal|noto|kokila|aparajita|nirmala|utsaah|lohit|kohinoor\s*devanagari|poppins/i;
+const NON_CONVERT_FONT_RE = /wingdings|webdings|symbol|zapf\s*dingbats|marlett|mt\s*extra|cambria\s*math|segoe\s*ui\s*symbol|segoe\s*ui\s*emoji|apple\s*color\s*emoji/i;
 const DEVANAGARI_RE = /[\u0900-\u097F]/;
+const LATIN_LETTER_RE = /[A-Za-z]/;
 const JOINER_ONLY_RE = /^[\u200c\u200d$>©ª²«´…]+$/;
 
 const SESSION_CONV_CACHE = {
@@ -15,6 +18,19 @@ const SESSION_CONV_CACHE = {
 
 function isShreeFontName(fontName) {
   return Boolean(fontName && SHREE_FONT_RE.test(fontName));
+}
+
+function isNonConvertFontName(fontName) {
+  return Boolean(fontName && NON_CONVERT_FONT_RE.test(fontName));
+}
+
+function isInsideMathNode(el) {
+  let cur = el;
+  while (cur && cur.nodeType === 1) {
+    if (cur.namespaceURI === M_NS) return true;
+    cur = cur.parentNode;
+  }
+  return false;
 }
 
 function getRunFontNames(rEl) {
@@ -29,6 +45,22 @@ function getRunFontNames(rEl) {
     if (val) names.push(val);
   }
   return names;
+}
+
+function getPreferredLatinFont(rEl, docDefaultLatin = "Calibri") {
+  const rPr = rEl ? rEl.getElementsByTagNameNS(W_NS, "rPr")[0] : null;
+  if (rPr) {
+    const rFonts = rPr.getElementsByTagNameNS(W_NS, "rFonts")[0];
+    if (rFonts) {
+      for (const a of ["ascii", "hAnsi"]) {
+        const val = rFonts.getAttributeNS(W_NS, a) || rFonts.getAttribute("w:" + a);
+        if (val && !isShreeFontName(val) && !UNICODE_DEV_FONT_RE.test(val) && !isNonConvertFontName(val)) {
+          return val;
+        }
+      }
+    }
+  }
+  return docDefaultLatin || "Calibri";
 }
 
 function setRunFont(doc, rEl, fontName) {
@@ -85,6 +117,7 @@ const SHREE_LEADING_MARK_RE = /^([\u200c\u200d$>©ª²«´…m¡°|}]+)(.*)$/s;
 
 function normalizeSplitVowels(s) {
   return s
+    .replace(/\u00AD/g, "")
     .replace(/अाे/g, "ओ")
     .replace(/अाै/g, "औ")
     .replace(/अा/g, "आ")
@@ -184,6 +217,17 @@ function splitMixedDevanagariSegments(text) {
   return segments;
 }
 
+function cloneRunSkeletonWithoutContent(rEl) {
+  const clone = rEl.cloneNode(false);
+  for (const ch of Array.from(rEl.childNodes)) {
+    if (ch.nodeType === 1 && ch.localName === "rPr" && ch.namespaceURI === W_NS) {
+      clone.appendChild(ch.cloneNode(true));
+      break;
+    }
+  }
+  return clone;
+}
+
 function looksLikeShreeDevText(text) {
   return /H\$|Am[o¡°|}]?|B©|[QRSTNLïðÅÇÈ]>|[\{\}©ª§±…¶^_~À-ÿ]|\$\$/.test(text);
 }
@@ -197,7 +241,9 @@ function detectDocumentDirection(parsedDocs, docHasDefaultShreeFont, fallbackDir
     const limit = Math.min(runs.length, 300);
     for (let i = 0; i < limit; i++) {
       const rEl = runs[i];
+      if (isInsideMathNode(rEl)) continue;
       const fNames = getRunFontNames(rEl);
+      if (fNames.some(isNonConvertFontName)) continue;
       if (fNames.some(isShreeFontName)) shreeScore += 3;
       if (fNames.some((n) => UNICODE_DEV_FONT_RE.test(n))) uniScore += 2;
       const tNodes = rEl.getElementsByTagNameNS(W_NS, "t");
@@ -297,6 +343,7 @@ async function convertBatchViaWorker(items, options, onChunkProgress) {
     return { results, qa };
   }
 
+  // Larger batches + higher concurrency = 3x-5x faster over Cloudflare
   const MAX_ITEMS = 120;
   const MAX_CHARS = 35000;
   const chunks = [];
@@ -417,6 +464,7 @@ async function convertDocxFile(file, options) {
   const previewSamples = [];
 
   let docHasDefaultShreeFont = false;
+  let docDefaultLatinFont = "Calibri";
   let stylesDoc = null;
   const stylesFile = zip.file("word/styles.xml");
   if (stylesFile) {
@@ -427,6 +475,16 @@ async function convertDocxFile(file, options) {
       for (const attr of ["ascii", "hAnsi", "cs", "eastAsia"]) {
         const val = rf.getAttributeNS(W_NS, attr) || rf.getAttribute("w:" + attr);
         if (val && isShreeFontName(val)) docHasDefaultShreeFont = true;
+        if (
+          (attr === "ascii" || attr === "hAnsi") &&
+          val &&
+          !isShreeFontName(val) &&
+          !UNICODE_DEV_FONT_RE.test(val) &&
+          !isNonConvertFontName(val) &&
+          docDefaultLatinFont === "Calibri"
+        ) {
+          docDefaultLatinFont = val;
+        }
       }
     }
   }
@@ -441,6 +499,7 @@ async function convertDocxFile(file, options) {
     parsedDocs.push({ path, doc });
   }
 
+  // Auto Font Detection
   if (options.autoDetect !== false) {
     const detected = detectDocumentDirection(parsedDocs, docHasDefaultShreeFont, options.direction);
     if (detected !== options.direction) {
@@ -458,11 +517,16 @@ async function convertDocxFile(file, options) {
     for (const rf of Array.from(rFontsList)) {
       for (const attr of ["ascii", "hAnsi", "cs", "eastAsia"]) {
         const val = rf.getAttributeNS(W_NS, attr) || rf.getAttribute("w:" + attr);
-        if (
-          (options.direction === "s2u" && val && isShreeFontName(val)) ||
-          (options.direction === "u2s" && val && UNICODE_DEV_FONT_RE.test(val))
-        ) {
+        if (options.direction === "s2u" && val && isShreeFontName(val)) {
           rf.setAttributeNS(W_NS, "w:" + attr, options.targetFont);
+          stylesModified = true;
+        } else if (options.direction === "u2s" && val && UNICODE_DEV_FONT_RE.test(val)) {
+          // Keep ascii/hAnsi as Latin font in styles.xml so English runs inheriting Normal style don't break
+          if (attr === "ascii" || attr === "hAnsi") {
+            rf.setAttributeNS(W_NS, "w:" + attr, docDefaultLatinFont);
+          } else {
+            rf.setAttributeNS(W_NS, "w:" + attr, options.targetFont);
+          }
           stylesModified = true;
         }
       }
@@ -488,53 +552,108 @@ async function convertDocxFile(file, options) {
 
     const allRuns = Array.from(doc.getElementsByTagNameNS(W_NS, "r"));
     for (const rEl of allRuns) {
+      if (isInsideMathNode(rEl)) continue;
+
       const tNodes = Array.from(rEl.getElementsByTagNameNS(W_NS, "t"));
       if (tNodes.length === 0) continue;
 
       const runFontNames = getRunFontNames(rEl);
+      if (runFontNames.some(isNonConvertFontName)) continue;
+
       const hasExplicitShreeFont = runFontNames.some(isShreeFontName);
+      const latinFontForRun = getPreferredLatinFont(rEl, docDefaultLatinFont);
 
-      for (const tNode of tNodes) {
-        const origText = tNode.textContent || "";
-        if (!origText.trim()) {
-          if (options.direction === "s2u" && hasExplicitShreeFont) {
-            setRunFont(doc, rEl, options.targetFont);
-          }
-          continue;
-        }
-
-        if (options.direction === "u2s") {
-          if (!DEVANAGARI_RE.test(origText)) {
-            if (/[\u2060\u200C\u200D\uFEFF]/.test(origText)) {
-              tNode.textContent = origText.replace(/[\u2060\u200C\u200D\uFEFF]/g, "");
-            }
-            continue;
-          }
-
-          if (options.preserveLatin && /[^\u0900-\u097F\s0-9.,;:!?'"()\-\u2014\u2013/&\[\]\u2060\u200C\u200D]/.test(origText)) {
-            const segments = splitMixedDevanagariSegments(origText);
-            if (segments.length > 1 && tNodes.length === 1) {
-              const parent = rEl.parentNode;
-              for (const seg of segments) {
-                const clonedRun = rEl.cloneNode(true);
-                const clonedT = clonedRun.getElementsByTagNameNS(W_NS, "t")[0];
-                if (seg.isDev) {
-                  pendingJobs.push({ doc, rEl: clonedRun, tNode: clonedT, text: seg.text, path });
-                } else {
-                  clonedT.textContent = seg.text.replace(/[\u2060\u200C\u200D\uFEFF]/g, "");
-                  if (/^\s|\s$/.test(clonedT.textContent)) {
-                    clonedT.setAttributeNS(XML_NS, "xml:space", "preserve");
-                  }
-                }
-                parent.insertBefore(clonedRun, rEl);
-              }
-              parent.removeChild(rEl);
+      if (options.direction === "u2s") {
+        // Handle multi-node or mixed-script runs cleanly
+        if (options.preserveLatin !== false) {
+          let hasMixedOrMultiT = false;
+          for (const tNode of tNodes) {
+            const rawTxt = tNode.textContent || "";
+            if (DEVANAGARI_RE.test(rawTxt) && /[^\u0900-\u097F\s0-9.,;:!?'"()\-\u2014\u2013/&\[\]\u2060\u200C\u200D]/.test(rawTxt)) {
+              hasMixedOrMultiT = true;
               break;
             }
           }
 
+          if (hasMixedOrMultiT && rEl.parentNode) {
+            const parent = rEl.parentNode;
+            let splitHappened = false;
+            const expandedNodes = [];
+
+            for (const ch of Array.from(rEl.childNodes)) {
+              if (ch.nodeType !== 1) continue;
+              if (ch.localName === "rPr" && ch.namespaceURI === W_NS) continue;
+
+              if (ch.localName === "t" && ch.namespaceURI === W_NS) {
+                const origText = normalizeSplitVowels(ch.textContent || "");
+                const segments = DEVANAGARI_RE.test(origText)
+                  ? splitMixedDevanagariSegments(origText)
+                  : [{ isDev: false, text: origText }];
+
+                if (segments.length > 1) splitHappened = true;
+
+                for (const seg of segments) {
+                  const newRun = cloneRunSkeletonWithoutContent(rEl);
+                  const newT = doc.createElementNS(W_NS, "w:t");
+                  if (seg.isDev) {
+                    newT.textContent = seg.text;
+                    if (/^\s|\s$/.test(seg.text)) newT.setAttributeNS(XML_NS, "xml:space", "preserve");
+                    newRun.appendChild(newT);
+                    pendingJobs.push({ doc, rEl: newRun, tNode: newT, text: seg.text, path });
+                  } else {
+                    const cleanLatin = seg.text.replace(/[\u2060\u200C\u200D\uFEFF]/g, "");
+                    newT.textContent = cleanLatin;
+                    if (/^\s|\s$/.test(cleanLatin)) newT.setAttributeNS(XML_NS, "xml:space", "preserve");
+                    newRun.appendChild(newT);
+                    if (LATIN_LETTER_RE.test(cleanLatin)) {
+                      setRunFont(doc, newRun, latinFontForRun);
+                    }
+                  }
+                  expandedNodes.push(newRun);
+                }
+              } else {
+                const passthroughRun = cloneRunSkeletonWithoutContent(rEl);
+                passthroughRun.appendChild(ch.cloneNode(true));
+                expandedNodes.push(passthroughRun);
+              }
+            }
+
+            if (splitHappened && expandedNodes.length > 0) {
+              for (const nodeToInsert of expandedNodes) {
+                parent.insertBefore(nodeToInsert, rEl);
+              }
+              parent.removeChild(rEl);
+              continue;
+            }
+          }
+        }
+
+        for (const tNode of tNodes) {
+          const origText = normalizeSplitVowels(tNode.textContent || "");
+          if (!origText.trim()) continue;
+
+          if (!DEVANAGARI_RE.test(origText)) {
+            if (/[\u2060\u200C\u200D\uFEFF\u00AD]/.test(origText)) {
+              tNode.textContent = origText.replace(/[\u2060\u200C\u200D\uFEFF\u00AD]/g, "");
+            }
+            if (options.preserveLatin !== false && LATIN_LETTER_RE.test(origText)) {
+              setRunFont(doc, rEl, latinFontForRun);
+            }
+            continue;
+          }
+
           pendingJobs.push({ doc, rEl, tNode, text: origText, path });
-        } else {
+        }
+      } else {
+        for (const tNode of tNodes) {
+          const origText = tNode.textContent || "";
+          if (!origText.trim()) {
+            if (hasExplicitShreeFont) {
+              setRunFont(doc, rEl, options.targetFont);
+            }
+            continue;
+          }
+
           const hasOtherExplicitFont = runFontNames.length > 0 && !hasExplicitShreeFont;
           const shouldConvert =
             hasExplicitShreeFont ||

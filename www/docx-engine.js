@@ -1,5 +1,5 @@
 // =========================================================================
-// DOCX XML ENGINE (High-Speed Worker-Backed + Auto Font Detect + Progress) — v3.5
+// DOCX XML ENGINE (High-Speed Worker-Backed + Auto Font Detect + Progress) — v3.6
 // =========================================================================
 const W_NS = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
 const M_NS = "http://schemas.openxmlformats.org/officeDocument/2006/math";
@@ -358,6 +358,20 @@ function cloneRunSkeletonWithoutContent(rEl) {
     }
   }
   return clone;
+}
+
+const SHREE_SPECIAL_CHAR_RE = /[$>{}\[\]|©ª§±…¶^_~\u0080-\u024F\u2018-\u203A]/;
+const COMMON_ENGLISH_WORD_RE = /\b(the|and|for|with|that|this|from|have|has|was|were|are|you|your|not|but|can|will|what|when|where|which|who|how|into|about|more|some|such|only|also|very|than|then|there|their|these|those|been|being|would|could|should|page|chapter|note|english|meaning|copyright|all|rights|reserved|email|http|https|www|com|org|pdf|docx)\b/gi;
+const DEV_IMPOSSIBLE_WORD_START_RE = /(?:^|[\s(\[{"'“‘])[\u093E-\u094D\u0901-\u0903]/;
+
+function isLikelyEnglishRunInS2U(origText, convertedText) {
+  if (!origText || !LATIN_LETTER_RE.test(origText)) return false;
+  if (SHREE_SPECIAL_CHAR_RE.test(origText)) return false;
+  if (/https?:\/\/|www\.|[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/.test(origText)) return true;
+  const engMatches = origText.match(COMMON_ENGLISH_WORD_RE);
+  if (engMatches && engMatches.length >= 2) return true;
+  if (convertedText && DEV_IMPOSSIBLE_WORD_START_RE.test(convertedText)) return true;
+  return false;
 }
 
 function looksLikeShreeDevText(text) {
@@ -804,14 +818,23 @@ async function convertDocxFile(file, options) {
             continue;
           }
 
+          // In mixed Shree + Unicode files, never re-convert runs that are already Unicode Devanagari
+          if (DEVANAGARI_RE.test(origText)) {
+            if (hasExplicitShreeFont) {
+              setRunFont(doc, rEl, options.targetFont);
+              if (hasBoldShreeFont) ensureRunBoldTag(doc, rEl);
+            }
+            continue;
+          }
+
           const hasOtherExplicitFont = runFontNames.length > 0 && !hasExplicitShreeFont;
           const shouldConvert =
             hasExplicitShreeFont ||
             (!hasOtherExplicitFont && docHasDefaultShreeFont) ||
-            (options.forceShree && !DEVANAGARI_RE.test(origText) && looksLikeShreeDevText(origText));
+            (options.forceShree && looksLikeShreeDevText(origText));
 
           if (!shouldConvert) continue;
-          pendingJobs.push({ doc, rEl, tNode, text: origText, path, targetFont: options.targetFont, ensureBold: hasBoldShreeFont });
+          pendingJobs.push({ doc, rEl, tNode, text: origText, path, targetFont: options.targetFont, ensureBold: hasBoldShreeFont, latinFont: latinFontForRun });
         }
       }
     }
@@ -841,6 +864,10 @@ async function convertDocxFile(file, options) {
   for (const job of pendingJobs) {
     const idx = uniqueMap.get(job.text);
     const converted = convertedUnique[idx] ?? job.text;
+    if (options.direction === "s2u" && isLikelyEnglishRunInS2U(job.text, converted)) {
+      setRunFont(job.doc, job.rEl, job.latinFont || docDefaultLatinFont);
+      continue;
+    }
     job.tNode.textContent = converted;
     if (/^\s|\s$/.test(converted)) {
       job.tNode.setAttributeNS(XML_NS, "xml:space", "preserve");

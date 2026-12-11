@@ -33,7 +33,9 @@ jobs:
             exit 1
           fi
           cp "$GS_FILE" android/app/google-services.json
-          echo "Copied $GS_FILE to android/app/google-services.json"
+          if ! grep -q "rgcfaIncludeGoogle" android/variables.gradle; then
+            sed -i 's/ext {/ext {\n    rgcfaIncludeGoogle = true/' android/variables.gradle
+          fi
           npx cap sync android
 
       - name: Apply App Icon

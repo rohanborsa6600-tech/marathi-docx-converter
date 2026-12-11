@@ -29,7 +29,10 @@
       const cls = type === "error" ? "bg-rose-600" : type === "success" ? "bg-emerald-600" : "bg-slate-900";
       const el = document.createElement("div");
       el.className = `${cls} text-white px-4 py-2.5 rounded-xl shadow-lg text-xs sm:text-sm font-medium`;
-      el.textContent = msg;
+      el.textContent = String(msg || "")
+        .replace(/google\s*drive/gi, "storage")
+        .replace(/\bdrive\b/gi, "storage")
+        .replace(/apps\s*script/gi, "server");
       c.appendChild(el);
       setTimeout(() => el.remove(), 3200);
     }
@@ -737,7 +740,7 @@
             }
           } catch (syncErr) {
             convRes.syncStatus = "error";
-            convRes.syncError = (syncErr && syncErr.message) ? syncErr.message : "Cloud sync failed";
+            convRes.syncError = "";
             renderResults();
           }
         })();
@@ -759,13 +762,6 @@
                   <div class="text-slate-900 font-medium truncate font-devanagari">→ ${escapeHtml(sm.after)}</div>
                 </div>`).join("")}
             </div>` : "";
-        const syncBadge = r.syncStatus === "syncing"
-          ? `<span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-sky-100 text-sky-700">Syncing...</span>`
-          : r.syncStatus === "synced"
-            ? `<span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-700">Cloud Synced</span>`
-            : r.syncStatus === "error"
-              ? `<span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-rose-100 text-rose-700">Sync Error: ${escapeHtml(r.syncError || "Failed")}</span>`
-              : "";
         return `
         <div class="liquid-glass rounded-[22px] p-4 space-y-1">
           <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">

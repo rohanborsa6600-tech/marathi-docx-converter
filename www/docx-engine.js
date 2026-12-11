@@ -1,5 +1,5 @@
 // =========================================================================
-// DOCX XML ENGINE (High-Speed Worker-Backed + Auto Font Detect + Progress) — v3.7
+// DOCX XML ENGINE (High-Speed Worker-Backed + Auto Font Detect + Progress) — v3.8
 // =========================================================================
 const W_NS = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
 const M_NS = "http://schemas.openxmlformats.org/officeDocument/2006/math";
@@ -7,7 +7,8 @@ const XML_NS = "http://www.w3.org/XML/1998/namespace";
 const SHREE_FONT_RE = /shree[-_\s]?dev|shree[-_\s]?0?\d{3,4}|shree7|shreelipi|dv_me_shree/i;
 const SHREE_BOLD_FONT_RE = /0?709\b/i;
 const UNICODE_DEV_FONT_RE = /mangal|noto|kokila|aparajita|nirmala|utsaah|lohit|kohinoor\s*devanagari|poppins/i;
-const NON_CONVERT_FONT_RE = /wingdings|webdings|symbol|zapf\s*dingbats|marlett|mt\s*extra|cambria\s*math|segoe\s*ui\s*symbol|segoe\s*ui\s*emoji|apple\s*color\s*emoji/i;
+const NON_CONVERT_FONT_RE = /wingdings|webdings|symbol|zapf\s*dingbats|marlett|mt\s*extra|cambria\s*math|segoe\s*ui\s*symbol|segoe\s*ui\s*emoji|apple\s*color\s*emoji|shree[-_\s]?(guj|tam|tel|kan|mal|ben|ori|pun|ass)|shruti|noto\s*sans\s*(gujarati|tamil|telugu|kannada|malayalam|bengali|odia|gurmukhi)/i;
+const NON_DEV_INDIC_RE = /[\u0980-\u0DFF]/;
 const DEVANAGARI_RE = /[\u0900-\u097F]/;
 const LATIN_LETTER_RE = /[A-Za-z]/;
 const JOINER_ONLY_RE = /^[\u200c\u200d$>©ª²«´…]+$/;
@@ -794,6 +795,7 @@ async function convertDocxFile(file, options) {
           const origText = normalizeSplitVowels(tNode.textContent || "");
           if (!origText.trim()) continue;
 
+          if (NON_DEV_INDIC_RE.test(origText)) continue;
           if (!DEVANAGARI_RE.test(origText)) {
             if (/[\u2060\u200C\u200D\uFEFF\u00AD]/.test(origText)) {
               tNode.textContent = origText.replace(/[\u2060\u200C\u200D\uFEFF\u00AD]/g, "");
@@ -818,6 +820,7 @@ async function convertDocxFile(file, options) {
           }
 
           // In mixed Shree + Unicode files, never re-convert runs that are already Unicode Devanagari
+          if (NON_DEV_INDIC_RE.test(origText)) continue;
           if (DEVANAGARI_RE.test(origText)) {
             if (hasExplicitShreeFont) {
               setRunFont(doc, rEl, options.targetFont);

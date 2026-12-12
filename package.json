@@ -1,8 +1,10 @@
 {
   "name": "marathi-docx-converter",
   "version": "1.0.0",
+  "type": "module",
   "description": "Unicode <-> SHREE-DEV7-0708 DOCX Converter",
   "scripts": {
+    "start": "node server.js",
     "build": "echo Ready",
     "test": "node --test tests/*.test.mjs"
   },

@@ -574,7 +574,7 @@
         showToast("Please select a valid .docx file.", "error");
         return;
       }
-      if (file.size > 25 * 1024 * 1024) {
+      if (file.size > 100 * 1024 * 1024) {
         showToast("Max supported file size is 25 MB.", "error");
         return;
       }

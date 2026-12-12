@@ -1,5 +1,5 @@
 // =========================================================================
-// DOCX XML ENGINE (High-Speed Server-Backed + Auto Font Detect + Progress) — v4.0.1
+// DOCX XML ENGINE (Precision Run Reassembly + Line-Spacing Lock + Fast Batching) — v4.1.0
 // =========================================================================
 const W_NS = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
 const M_NS = "http://schemas.openxmlformats.org/officeDocument/2006/math";
@@ -237,6 +237,42 @@ function setRunFont(doc, rEl, fontName) {
         const val = Number(ch.getAttributeNS(W_NS, "val") || ch.getAttribute("w:val"));
         if (!Number.isNaN(val) && val < 100) rPr.removeChild(ch);
       }
+    }
+  }
+}
+
+// Preserve original line spacing when switching from SHREE-DEV7 to taller Unicode fonts
+function preserveParagraphLineSpacing(doc, pEl) {
+  let pPr = null;
+  for (const ch of Array.from(pEl.childNodes)) {
+    if (ch.nodeType === 1 && ch.localName === "pPr" && ch.namespaceURI === W_NS) {
+      pPr = ch;
+      break;
+    }
+  }
+  if (!pPr) {
+    pPr = doc.createElementNS(W_NS, "w:pPr");
+    pEl.insertBefore(pPr, pEl.firstChild);
+  }
+  let spacing = null;
+  for (const ch of Array.from(pPr.childNodes)) {
+    if (ch.nodeType === 1 && ch.localName === "spacing" && ch.namespaceURI === W_NS) {
+      spacing = ch;
+      break;
+    }
+  }
+  if (!spacing) {
+    spacing = doc.createElementNS(W_NS, "w:spacing");
+    spacing.setAttributeNS(W_NS, "w:after", "0");
+    spacing.setAttributeNS(W_NS, "w:line", "240");
+    spacing.setAttributeNS(W_NS, "w:lineRule", "auto");
+    pPr.appendChild(spacing);
+  } else {
+    const lineRule = spacing.getAttributeNS(W_NS, "lineRule") || spacing.getAttribute("w:lineRule");
+    const lineVal = Number(spacing.getAttributeNS(W_NS, "line") || spacing.getAttribute("w:line"));
+    if (!lineRule && (!lineVal || lineVal > 240)) {
+      spacing.setAttributeNS(W_NS, "w:line", "240");
+      spacing.setAttributeNS(W_NS, "w:lineRule", "auto");
     }
   }
 }
@@ -516,7 +552,6 @@ async function convertBatchViaWorker(items, options, onChunkProgress) {
     return { results, qa };
   }
 
-  // Optimized large batching for Node.js server (prevents request flood on huge books)
   const MAX_ITEMS = uncachedItems.length > 5000 ? 4500 : 400;
   const MAX_CHARS = uncachedItems.length > 5000 ? 450000 : 80000;
   const chunks = [];
@@ -654,6 +689,30 @@ function isRunBoldXml(runXml) {
   return val !== "0" && val !== "false" && val !== "off";
 }
 
+// Reassemble split Shree-Dev / Unicode syllables across adjacent runs inside a paragraph XML string
+function healSplitRunsInParagraphXml(pXml) {
+  return pXml
+    // Merge adjacent identical-rPr runs or split ligature markers ($, >, {, ©, matras)
+    .replace(/(<w:t(?:\s[^>]*)?>)([^<]*)(<\/w:t>\s*<\/w:r>\s*<w:r\b[^>]*>(?:\s*<w:rPr>[\s\S]*?<\/w:rPr>)?\s*<w:t(?:\s[^>]*)?>)([$>{}\[\]|©ª²«´…m¡¢£¤°±rstuvwyþÿ¥o§¨\u0900-\u0903\u093A-\u094F\u0951-\u0957\u0962\u0963]+)(<\/w:t>)/g,
+      (_, open1, txt1, mid, txt2, close2) => {
+        const merged = txt1 + txt2;
+        const safeOpen = /^\s|\s$/.test(merged) && !/xml:space=/.test(open1)
+          ? open1.replace("<w:t", '<w:t xml:space="preserve"')
+          : open1;
+        return `${safeOpen}${merged}${mid}${close2}`;
+      }
+    )
+    // Pull trailing '{' or '[' or 'p' or 'q' (short-i prefix) onto the next run's consonant
+    .replace(/(<w:t(?:\s[^>]*)?>)([^<]*?)([{\[pq]+)(<\/w:t>\s*<\/w:r>\s*<w:r\b[^>]*>(?:\s*<w:rPr>[\s\S]*?<\/w:rPr>)?\s*<w:t(?:\s[^>]*)?>)([^<\s][^<]*)(<\/w:t>)/g,
+      (_, open1, head1, prefixI, mid, txt2, close2) => {
+        const safeOpen1 = /^\s|\s$/.test(head1) && !/xml:space=/.test(open1)
+          ? open1.replace("<w:t", '<w:t xml:space="preserve"')
+          : open1;
+        return `${safeOpen1}${head1}${mid}${prefixI}${txt2}${close2}`;
+      }
+    );
+}
+
 async function convertHugeDocxStreaming(file, buffer, options, emit) {
   const t0 = performance.now();
   const fflate = await loadFflateOnce();
@@ -662,7 +721,7 @@ async function convertHugeDocxStreaming(file, buffer, options, emit) {
     ? /^word\/(document|header\d*|footer\d*|footnotes|endnotes|comments)\.xml$/i
     : /^word\/document\.xml$/i;
 
-  emit(10, "Streaming huge DOCX...", "Scanning unique runs without loading DOM");
+  emit(10, "Streaming huge DOCX...", "Scanning unique paragraphs & runs");
 
   const uniqueMap = new Map();
   const uniqueTexts = [];
@@ -673,23 +732,23 @@ async function convertHugeDocxStreaming(file, buffer, options, emit) {
   let totalRunsScanned = 0;
   let partsProcessed = 0;
 
-  const streamScanXml = (entry, onRun) => {
+  const streamScanXml = (entry, onPara) => {
     const decoder = new TextDecoder("utf-8");
     let carry = "";
     entry.ondata = (err, chunk, final) => {
       if (err) throw err;
       const text = decoder.decode(chunk, { stream: !final });
       let buf = carry + text;
-      const lastClose = buf.lastIndexOf("</w:r>");
+      const lastClose = buf.lastIndexOf("</w:p>");
       if (lastClose !== -1) {
         const proc = buf.slice(0, lastClose + 6);
         carry = buf.slice(lastClose + 6);
-        onRun(proc);
+        onPara(proc);
       } else {
         carry = buf;
       }
       if (final && carry) {
-        onRun(carry);
+        onPara(carry);
         carry = "";
       }
     };
@@ -715,8 +774,10 @@ async function convertHugeDocxStreaming(file, buffer, options, emit) {
         const runRe = /<w:r\b[^>]*>[\s\S]*?<\/w:r>/g;
         const tRe = /<w:t(?:\s[^>]*)?>([^<]*)<\/w:t>/g;
         streamScanXml(entry, (sliceStr) => {
+          const healed = healSplitRunsInParagraphXml(sliceStr);
           let rm;
-          while ((rm = runRe.exec(sliceStr)) !== null) {
+          runRe.lastIndex = 0;
+          while ((rm = runRe.exec(healed)) !== null) {
             const runXml = rm[0];
             const fonts = extractRunFontsFromXml(runXml);
             if (fonts.some(isNonConvertFontName)) continue;
@@ -857,7 +918,8 @@ async function convertHugeDocxStreaming(file, buffer, options, emit) {
         const tRe = /(<w:t(?:\s[^>]*)?>)([^<]*)(<\/w:t>)/g;
 
         const transformSlice = (sliceStr) => {
-          return sliceStr.replace(runRe, (runXml) => {
+          const healed = healSplitRunsInParagraphXml(sliceStr);
+          return healed.replace(runRe, (runXml) => {
             const fonts = extractRunFontsFromXml(runXml);
             if (fonts.some(isNonConvertFontName)) return runXml;
             const hasShreeFont = fonts.some(isShreeFontName);
@@ -903,7 +965,7 @@ async function convertHugeDocxStreaming(file, buffer, options, emit) {
           if (err) return reject(err);
           const text = dec.decode(chunk, { stream: !final });
           const buf = carry + text;
-          const lastClose = buf.lastIndexOf("</w:r>");
+          const lastClose = buf.lastIndexOf("</w:p>");
           if (lastClose !== -1) {
             const proc = buf.slice(0, lastClose + 6);
             carry = buf.slice(lastClose + 6);
@@ -1099,6 +1161,9 @@ async function convertDocxFile(file, options) {
   for (let pIdx = 0; pIdx < parsedDocs.length; pIdx++) {
     const { path, doc } = parsedDocs[pIdx];
     if (options.direction === "s2u") {
+      for (const pEl of Array.from(doc.getElementsByTagNameNS(W_NS, "p"))) {
+        preserveParagraphLineSpacing(doc, pEl);
+      }
       for (const pPr of Array.from(doc.getElementsByTagNameNS(W_NS, "pPr"))) {
         for (const rPr of Array.from(pPr.childNodes)) {
           if (rPr.nodeType === 1 && rPr.localName === "rPr" && rPr.namespaceURI === W_NS) {
@@ -1456,6 +1521,15 @@ async function convertDocxFile(file, options) {
           .replace(/([\u093E-\u094C\u0945\u0949])\1+/g, "$1")
           .replace(/\u0902{2,}/g, "\u0902");
         if (s !== origS) allFinalT[fi].textContent = s;
+      }
+    }
+
+    // Re-ensure xml:space="preserve" on every <w:t> with leading or trailing whitespace so words never stick together
+    const allTSpace = doc.getElementsByTagNameNS(W_NS, "t");
+    for (let si = 0; si < allTSpace.length; si++) {
+      const txt = allTSpace[si].textContent || "";
+      if (/^\s|\s$/.test(txt)) {
+        allTSpace[si].setAttributeNS(XML_NS, "xml:space", "preserve");
       }
     }
 

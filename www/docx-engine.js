@@ -490,8 +490,8 @@ async function convertBatchViaWorker(items, options, onChunkProgress) {
   }
 
   // Larger batches + higher concurrency = 3x-5x faster over Cloudflare
-  const MAX_ITEMS = 120;
-  const MAX_CHARS = 35000;
+  const MAX_ITEMS = uncachedItems.length > 5000 ? 600 : 180;
+  const MAX_CHARS = uncachedItems.length > 5000 ? 90000 : 40000;
   const chunks = [];
   let curStart = 0;
   while (curStart < uncachedItems.length) {
@@ -568,6 +568,369 @@ async function convertBatchViaWorker(items, options, onChunkProgress) {
   return { results, qa };
 }
 
+
+function loadFflateOnce() {
+  if (window.fflate) return Promise.resolve(window.fflate);
+  return new Promise((resolve, reject) => {
+    const s = document.createElement("script");
+    s.src = "https://cdn.jsdelivr.net/npm/fflate@0.8.2/umd/index.js";
+    s.async = true;
+    s.onload = () => resolve(window.fflate);
+    s.onerror = () => reject(new Error("Failed to load streaming engine (fflate)"));
+    document.head.appendChild(s);
+  });
+}
+
+function decodeXmlEntities(str) {
+  if (!str || !str.includes("&")) return str;
+  return str
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"')
+    .replace(/&apos;/g, "'")
+    .replace(/&amp;/g, "&");
+}
+
+function encodeXmlEntities(str) {
+  return String(str || "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+}
+
+function extractRunFontsFromXml(runXml) {
+  const m = runXml.match(/<w:rFonts\b([^>]*)\/?>/i);
+  if (!m) return [];
+  const attrs = m[1];
+  const fonts = [];
+  const re = /w:(?:ascii|hAnsi|cs|eastAsia)="([^"]+)"/gi;
+  let fm;
+  while ((fm = re.exec(attrs)) !== null) fonts.push(fm[1]);
+  return fonts;
+}
+
+function rewriteRunFontXml(runXml, fontName) {
+  const safeFont = encodeXmlEntities(fontName);
+  const newTag = `<w:rFonts w:ascii="${safeFont}" w:hAnsi="${safeFont}" w:cs="${safeFont}" w:eastAsia="${safeFont}"/>`;
+  if (/<w:rFonts\b[^>]*\/?>/i.test(runXml)) {
+    return runXml.replace(/<w:rFonts\b[^>]*\/?>/i, newTag);
+  }
+  if (/<w:rPr\b[^>]*>/i.test(runXml)) {
+    return runXml.replace(/<w:rPr\b[^>]*>/i, (m) => m + newTag);
+  }
+  return runXml.replace(/<w:r\b([^>]*)>/i, (m) => `${m}<w:rPr>${newTag}</w:rPr>`);
+}
+
+function isRunBoldXml(runXml) {
+  const m = runXml.match(/<w:b(?:\s+w:val="([^"]*)")?\s*\/?>/i);
+  if (!m) return false;
+  const val = (m[1] || "").toLowerCase();
+  return val !== "0" && val !== "false" && val !== "off";
+}
+
+async function convertHugeDocxStreaming(file, buffer, options, emit) {
+  const t0 = performance.now();
+  const fflate = await loadFflateOnce();
+  const fileU8 = new Uint8Array(buffer);
+  const partPattern = options.headersFooters
+    ? /^word\/(document|header\d*|footer\d*|footnotes|endnotes|comments)\.xml$/i
+    : /^word\/document\.xml$/i;
+
+  emit(10, "Streaming huge DOCX...", "Scanning unique runs without loading DOM");
+
+  const uniqueMap = new Map();
+  const uniqueTexts = [];
+  let docHasDefaultShreeFont = false;
+  let detectUniCount = 0;
+  let detectShreeCount = 0;
+  let detectSamples = 0;
+  let totalRunsScanned = 0;
+  let partsProcessed = 0;
+
+  const streamScanXml = (entry, onRun) => {
+    const decoder = new TextDecoder("utf-8");
+    let carry = "";
+    entry.ondata = (err, chunk, final) => {
+      if (err) throw err;
+      const text = decoder.decode(chunk, { stream: !final });
+      let buf = carry + text;
+      const lastClose = buf.lastIndexOf("</w:r>");
+      if (lastClose !== -1) {
+        const proc = buf.slice(0, lastClose + 6);
+        carry = buf.slice(lastClose + 6);
+        onRun(proc);
+      } else {
+        carry = buf;
+      }
+      if (final && carry) {
+        onRun(carry);
+        carry = "";
+      }
+    };
+  };
+
+  // Pass 1: Stream unzip to detect direction & collect unique texts
+  const stylesChunks = [];
+  await new Promise((resolve, reject) => {
+    try {
+      const unzip = new fflate.Unzip();
+      unzip.register(fflate.UnzipInflate);
+      unzip.onfile = (entry) => {
+        if (entry.name === "word/styles.xml") {
+          const dec = new TextDecoder("utf-8");
+          entry.ondata = (err, chunk, final) => {
+            if (err) return reject(err);
+            stylesChunks.push(dec.decode(chunk, { stream: !final }));
+          };
+          entry.start();
+          return;
+        }
+        if (!partPattern.test(entry.name)) return;
+        partsProcessed++;
+        const runRe = /<w:r\b[^>]*>[\s\S]*?<\/w:r>/g;
+        const tRe = /<w:t(?:\s[^>]*)?>([^<]*)<\/w:t>/g;
+        streamScanXml(entry, (sliceStr) => {
+          let rm;
+          while ((rm = runRe.exec(sliceStr)) !== null) {
+            const runXml = rm[0];
+            const fonts = extractRunFontsFromXml(runXml);
+            if (fonts.some(isNonConvertFontName)) continue;
+            const hasShreeFont = fonts.some(isShreeFontName);
+            let tm;
+            tRe.lastIndex = 0;
+            while ((tm = tRe.exec(runXml)) !== null) {
+              const decoded = decodeXmlEntities(tm[1]);
+              if (!decoded || !decoded.trim()) continue;
+              if (NON_DEV_INDIC_RE.test(decoded)) continue;
+              totalRunsScanned++;
+              if (detectSamples < 400) {
+                detectSamples++;
+                if (DEVANAGARI_RE.test(decoded)) detectUniCount += 3;
+                else if (hasShreeFont || looksLikeShreeDevText(decoded)) detectShreeCount += 2;
+              }
+              if (DEVANAGARI_RE.test(decoded) || hasShreeFont || looksLikeShreeDevText(decoded)) {
+                if (!uniqueMap.has(decoded)) {
+                  uniqueMap.set(decoded, uniqueTexts.length);
+                  uniqueTexts.push(decoded);
+                }
+              }
+            }
+          }
+        });
+        entry.start();
+      };
+      // Feed in 1MB chunks
+      (async () => {
+        const STEP = 1024 * 1024;
+        for (let off = 0; off < fileU8.length; off += STEP) {
+          const end = Math.min(fileU8.length, off + STEP);
+          unzip.push(fileU8.subarray(off, end), end >= fileU8.length);
+          emit(10 + Math.round((end / fileU8.length) * 18), "Pass 1/3: Scanning XML...", `${uniqueTexts.length.toLocaleString()} unique runs`);
+          await new Promise((r) => setTimeout(r, 0));
+        }
+        resolve();
+      })().catch(reject);
+    } catch (e) {
+      reject(e);
+    }
+  });
+
+  if (stylesChunks.length > 0) {
+    const stStr = stylesChunks.join("");
+    if (SHREE_FONT_RE.test(stStr)) docHasDefaultShreeFont = true;
+  }
+
+  if (options.autoDetect !== false) {
+    if (detectUniCount > detectShreeCount && options.direction !== "u2s") {
+      options.direction = "u2s";
+      options.targetFont = "SHREE-DEV7-0708";
+    } else if ((detectShreeCount > detectUniCount || docHasDefaultShreeFont) && detectUniCount === 0 && options.direction !== "s2u") {
+      options.direction = "s2u";
+      options.targetFont = "Noto Serif Devanagari";
+      options.forceShree = true;
+    }
+  }
+
+  // Filter uniqueTexts to only those needed for the chosen direction
+  const activeUniqueTexts = [];
+  const activeMap = new Map();
+  for (const txt of uniqueTexts) {
+    const isDev = DEVANAGARI_RE.test(txt);
+    if (options.direction === "u2s" && isDev) {
+      activeMap.set(txt, activeUniqueTexts.length);
+      activeUniqueTexts.push(txt);
+    } else if (options.direction === "s2u" && !isDev) {
+      activeMap.set(txt, activeUniqueTexts.length);
+      activeUniqueTexts.push(txt);
+    }
+  }
+
+  emit(30, "Pass 2/3: Converting text...", `${activeUniqueTexts.length.toLocaleString()} unique / ${totalRunsScanned.toLocaleString()} runs`);
+
+  const { results: convertedUnique, qa } = await convertBatchViaWorker(
+    activeUniqueTexts,
+    options,
+    (doneItems, totalItems, doneChunks, totalChunks, netKbps = 0, cachedHits = 0) => {
+      const pct = 30 + Math.round((doneItems / Math.max(1, totalItems)) * 45);
+      emit(pct, "Pass 2/3: Cloud Engine...", `${doneItems.toLocaleString()}/${totalItems.toLocaleString()} • Batch ${doneChunks}/${totalChunks}`, netKbps, { doneItems, cachedHits });
+    }
+  );
+
+  const u2sBoldFont =
+    options.targetFont && /0?708\b/i.test(options.targetFont)
+      ? options.targetFont.replace(/0?708\b/i, "0709")
+      : "SHREE-DEV7-0709";
+
+  emit(78, "Pass 3/3: Streaming & packing DOCX...", "Writing converted XML chunks");
+
+  const outZipChunks = [];
+  const encoder = new TextEncoder();
+  let runsConverted = 0;
+  const previewSamples = [];
+
+  await new Promise((resolve, reject) => {
+    try {
+      const outZip = new fflate.Zip((err, chunk, final) => {
+        if (err) return reject(err);
+        if (chunk) outZipChunks.push(chunk);
+        if (final) resolve();
+      });
+
+      const unzip2 = new fflate.Unzip();
+      unzip2.register(fflate.UnzipInflate);
+      unzip2.onfile = (entry) => {
+        const zf = new fflate.ZipDeflate(entry.name, { level: 1 });
+        outZip.add(zf);
+
+        if (entry.name === "word/styles.xml") {
+          const dec = new TextDecoder("utf-8");
+          let stBuf = "";
+          entry.ondata = (err, chunk, final) => {
+            if (err) return reject(err);
+            stBuf += dec.decode(chunk, { stream: !final });
+            if (final) {
+              if (options.direction === "s2u") {
+                stBuf = stBuf.replace(/SHREE-DEV7-\d+E?/gi, options.targetFont);
+              }
+              zf.push(encoder.encode(stBuf), true);
+            }
+          };
+          entry.start();
+          return;
+        }
+
+        if (!partPattern.test(entry.name)) {
+          entry.ondata = (err, chunk, final) => {
+            if (err) return reject(err);
+            zf.push(chunk, final);
+          };
+          entry.start();
+          return;
+        }
+
+        const dec = new TextDecoder("utf-8");
+        let carry = "";
+        const runRe = /<w:r\b[^>]*>[\s\S]*?<\/w:r>/g;
+        const tRe = /(<w:t(?:\s[^>]*)?>)([^<]*)(<\/w:t>)/g;
+
+        const transformSlice = (sliceStr) => {
+          return sliceStr.replace(runRe, (runXml) => {
+            const fonts = extractRunFontsFromXml(runXml);
+            if (fonts.some(isNonConvertFontName)) return runXml;
+            const hasShreeFont = fonts.some(isShreeFontName);
+            const hasOtherExplicitFont = fonts.length > 0 && !hasShreeFont;
+            const boldRun = isRunBoldXml(runXml);
+            let changed = false;
+
+            const updatedRun = runXml.replace(tRe, (fullT, openT, rawInner, closeT) => {
+              const decoded = decodeXmlEntities(rawInner);
+              if (!decoded || !decoded.trim() || NON_DEV_INDIC_RE.test(decoded)) return fullT;
+              const idx = activeMap.get(decoded);
+              if (idx === undefined) return fullT;
+              if (options.direction === "s2u") {
+                const should = hasShreeFont || (!hasOtherExplicitFont && docHasDefaultShreeFont) || (options.forceShree && looksLikeShreeDevText(decoded));
+                if (!should) return fullT;
+              }
+              const conv = convertedUnique[idx];
+              if (conv === undefined) return fullT;
+              changed = true;
+              runsConverted++;
+              if (previewSamples.length < 5 && entry.name === "word/document.xml") {
+                previewSamples.push({ before: decoded.trim(), after: conv.trim() });
+              }
+              let openOut = openT;
+              if (/^\s|\s$/.test(conv) && !/xml:space=/.test(openOut)) {
+                openOut = openOut.replace("<w:t", '<w:t xml:space="preserve"');
+              }
+              return openOut + encodeXmlEntities(conv) + closeT;
+            });
+
+            if (!changed) return runXml;
+            const dstFont = options.direction === "u2s" ? (boldRun ? u2sBoldFont : options.targetFont) : options.targetFont;
+            return rewriteRunFontXml(updatedRun, dstFont);
+          });
+        };
+
+        entry.ondata = (err, chunk, final) => {
+          if (err) return reject(err);
+          const text = dec.decode(chunk, { stream: !final });
+          const buf = carry + text;
+          const lastClose = buf.lastIndexOf("</w:r>");
+          if (lastClose !== -1) {
+            const proc = buf.slice(0, lastClose + 6);
+            carry = buf.slice(lastClose + 6);
+            zf.push(encoder.encode(transformSlice(proc)), final && !carry);
+          } else {
+            carry = buf;
+          }
+          if (final && carry) {
+            zf.push(encoder.encode(transformSlice(carry)), true);
+            carry = "";
+          } else if (final && !carry && lastClose === -1) {
+            zf.push(new Uint8Array(0), true);
+          }
+        };
+        entry.start();
+      };
+
+      (async () => {
+        const STEP = 1024 * 1024;
+        for (let off = 0; off < fileU8.length; off += STEP) {
+          const end = Math.min(fileU8.length, off + STEP);
+          unzip2.push(fileU8.subarray(off, end), end >= fileU8.length);
+          emit(78 + Math.round((end / fileU8.length) * 20), "Pass 3/3: Packing DOCX...", `${runsConverted.toLocaleString()} runs written`);
+          await new Promise((r) => setTimeout(r, 0));
+        }
+        outZip.end();
+      })().catch(reject);
+    } catch (e) {
+      reject(e);
+    }
+  });
+
+  const outBlob = new Blob(outZipChunks, {
+    type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+  });
+  const elapsedMs = Math.round(performance.now() - t0);
+  const baseName = file.name.replace(/\.docx$/i, "");
+  const suffix = options.direction === "u2s" ? "_ShreeDev0708" : "_Unicode";
+  emit(100, "Conversion Complete!", `${runsConverted.toLocaleString()} runs • ${elapsedMs} ms`);
+
+  return {
+    originalName: file.name,
+    outputName: `${baseName}${suffix}.docx`,
+    blob: outBlob,
+    sizeBytes: outBlob.size,
+    partsProcessed,
+    runsMerged: 0,
+    runsConverted,
+    elapsedMs,
+    detectedDirection: options.direction,
+    previewSamples,
+    qa
+  };
+}
+
 async function convertDocxFile(file, options) {
   const t0 = performance.now();
   const emit = (pct, stage, detail = "", netKbps = 0, extra = {}) => {
@@ -596,6 +959,17 @@ async function convertDocxFile(file, options) {
   emit(5, "Reading DOCX file...", `${Math.max(1, Math.round(file.size / 1024))} KB`);
   const buffer = await file.arrayBuffer();
   const zip = await JSZip.loadAsync(buffer);
+
+  // Check uncompressed XML size — if > 15 MB (e.g. 967 MB Shabdkosh XML), use low-RAM Streaming Mode!
+  let totalUncompressedXml = 0;
+  for (const [p, zObj] of Object.entries(zip.files)) {
+    if (/^word\/.*\.xml$/i.test(p) && zObj._data && typeof zObj._data.uncompressedSize === "number") {
+      totalUncompressedXml += zObj._data.uncompressedSize;
+    }
+  }
+  if (totalUncompressedXml > 15 * 1024 * 1024) {
+    return await convertHugeDocxStreaming(file, buffer, options, emit);
+  }
 
   const parser = new DOMParser();
   const serializer = new XMLSerializer();

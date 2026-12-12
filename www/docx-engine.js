@@ -1,5 +1,5 @@
 // =========================================================================
-// DOCX XML ENGINE (High-Speed Worker-Backed + Auto Font Detect + Progress) — v3.8.3
+// DOCX XML ENGINE (High-Speed Server-Backed + Auto Font Detect + Progress) — v4.0.1
 // =========================================================================
 const W_NS = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
 const M_NS = "http://schemas.openxmlformats.org/officeDocument/2006/math";
@@ -442,15 +442,15 @@ async function fetchWorkerChunkWithRetry(endpoint, payloadBase, slice, retries =
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ ...payloadBase, ...(idToken ? { id_token: idToken } : {}), items: slice })
       });
-      if (!resp.ok) throw new Error(`Worker HTTP ${resp.status}`);
+      if (!resp.ok) throw new Error(`Server HTTP ${resp.status}`);
       const data = await resp.json();
       if (!data || !data.ok || !Array.isArray(data.results)) {
-        throw new Error((data && data.error) || "Worker conversion failed");
+        throw new Error((data && data.error) || "Server conversion failed");
       }
       return data;
     } catch (err) {
       if (attempt === retries) {
-        if (slice.length > 40) {
+        if (slice.length > 80) {
           const mid = Math.ceil(slice.length / 2);
           const left = await fetchWorkerChunkWithRetry(endpoint, payloadBase, slice.slice(0, mid), 1, getAuthToken);
           const right = await fetchWorkerChunkWithRetry(endpoint, payloadBase, slice.slice(mid), 1, getAuthToken);
@@ -470,7 +470,7 @@ async function fetchWorkerChunkWithRetry(endpoint, payloadBase, slice, retries =
         }
         throw err;
       }
-      await new Promise((r) => setTimeout(r, 350 * (attempt + 1)));
+      await new Promise((r) => setTimeout(r, 400 * (attempt + 1)));
     }
   }
 }
@@ -489,7 +489,7 @@ async function convertBatchViaWorker(items, options, onChunkProgress) {
     samples: []
   };
   if (!items.length) return { results: [], qa };
-  const endpoint = typeof API_URL !== "undefined" ? API_URL : "https://visionadx.rohanborsa6600.workers.dev";
+  const endpoint = typeof API_URL !== "undefined" ? API_URL : "https://marathi-docx-converter.onrender.com";
   const remotePatches = typeof state !== "undefined" && Array.isArray(state.remotePatches) ? state.remotePatches : [];
   const results = new Array(items.length);
 
@@ -516,8 +516,9 @@ async function convertBatchViaWorker(items, options, onChunkProgress) {
     return { results, qa };
   }
 
-  const MAX_ITEMS = uncachedItems.length > 5000 ? 600 : 180;
-  const MAX_CHARS = uncachedItems.length > 5000 ? 90000 : 40000;
+  // Optimized large batching for Node.js server (prevents request flood on huge books)
+  const MAX_ITEMS = uncachedItems.length > 5000 ? 4500 : 400;
+  const MAX_CHARS = uncachedItems.length > 5000 ? 450000 : 80000;
   const chunks = [];
   let curStart = 0;
   while (curStart < uncachedItems.length) {
@@ -541,7 +542,7 @@ async function convertBatchViaWorker(items, options, onChunkProgress) {
     remotePatches
   };
 
-  const CONCURRENCY = 8;
+  const CONCURRENCY = 4;
   let nextIdx = 0;
   let completedChunks = 0;
   let completedItems = items.length - uncachedItems.length;

@@ -2,7 +2,7 @@
     // 0. CLOUD & AUTO-UPDATE CONFIG
     // =========================================================================
     const APP_VERSION = "3.2.1";
-    const API_URL = "https://visionadx.rohanborsa6600.workers.dev";
+    const API_URL = "https://marathi-docx-converter.onrender.com";
     const IS_DEMO_MODE = API_URL.includes("PASTE_YOUR");
     let localPreviewBypass = false;
 

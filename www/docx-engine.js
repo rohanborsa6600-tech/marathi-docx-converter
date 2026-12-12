@@ -18,6 +18,15 @@ const SESSION_CONV_CACHE = {
   s2u: new Map()
 };
 
+function parseXmlStrict(parser, xmlStr, partName) {
+  const doc = parser.parseFromString(xmlStr, "application/xml");
+  const err = doc.getElementsByTagName("parsererror")[0];
+  if (err || !doc.documentElement) {
+    throw new Error(`This DOCX looks damaged (could not read ${partName || "an XML part"}). Try opening and re-saving it in Word first.`);
+  }
+  return doc;
+}
+
 function isShreeFontName(fontName) {
   return Boolean(fontName && SHREE_FONT_RE.test(fontName));
 }
@@ -410,15 +419,20 @@ function detectDocumentDirection(parsedDocs, docHasDefaultShreeFont, fallbackDir
 async function fetchWorkerChunkWithRetry(endpoint, payloadBase, slice, retries = 3) {
   for (let attempt = 0; attempt <= retries; attempt++) {
     try {
+      const idToken = typeof getAuthToken === "function" ? await getAuthToken() : "";
       const resp = await fetch(endpoint, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...payloadBase, items: slice })
+        body: JSON.stringify({ ...payloadBase, id_token: idToken, items: slice })
       });
       if (!resp.ok) throw new Error(`Worker HTTP ${resp.status}`);
       const data = await resp.json();
       if (!data || !data.ok || !Array.isArray(data.results)) {
         throw new Error((data && data.error) || "Worker conversion failed");
+      }
+      if (data.results.length !== slice.length) {
+        // A short reply would misalign results with their source runs and corrupt the document text.
+        throw new Error("Worker returned an incomplete result");
       }
       return data;
     } catch (err) {
@@ -615,6 +629,9 @@ function rewriteRunFontXml(runXml, fontName) {
   if (/<w:rFonts\b[^>]*\/?>/i.test(runXml)) {
     return runXml.replace(/<w:rFonts\b[^>]*\/?>/i, newTag);
   }
+  if (/<w:rPr\s*\/>/i.test(runXml)) {
+    return runXml.replace(/<w:rPr\s*\/>/i, `<w:rPr>${newTag}</w:rPr>`);
+  }
   if (/<w:rPr\b[^>]*>/i.test(runXml)) {
     return runXml.replace(/<w:rPr\b[^>]*>/i, (m) => m + newTag);
   }
@@ -675,6 +692,7 @@ async function convertHugeDocxStreaming(file, buffer, options, emit) {
     try {
       const unzip = new fflate.Unzip();
       unzip.register(fflate.UnzipInflate);
+      if (fflate.UnzipPassThrough) unzip.register(fflate.UnzipPassThrough);
       unzip.onfile = (entry) => {
         if (entry.name === "word/styles.xml") {
           const dec = new TextDecoder("utf-8");
@@ -798,6 +816,7 @@ async function convertHugeDocxStreaming(file, buffer, options, emit) {
 
       const unzip2 = new fflate.Unzip();
       unzip2.register(fflate.UnzipInflate);
+      if (fflate.UnzipPassThrough) unzip2.register(fflate.UnzipPassThrough);
       unzip2.onfile = (entry) => {
         const zf = new fflate.ZipDeflate(entry.name, { level: 1 });
         outZip.add(zf);
@@ -967,6 +986,10 @@ async function convertDocxFile(file, options) {
       totalUncompressedXml += zObj._data.uncompressedSize;
     }
   }
+  if (totalUncompressedXml === 0 && file.size > 3 * 1024 * 1024) {
+    // JSZip internals unavailable: estimate (XML typically compresses ~10x) so huge files still stream.
+    totalUncompressedXml = file.size * 10;
+  }
   if (totalUncompressedXml > 15 * 1024 * 1024) {
     return await convertHugeDocxStreaming(file, buffer, options, emit);
   }
@@ -990,7 +1013,7 @@ async function convertDocxFile(file, options) {
   const stylesFile = zip.file("word/styles.xml");
   if (stylesFile) {
     const stylesXmlStr = await stylesFile.async("string");
-    stylesDoc = parser.parseFromString(stylesXmlStr, "application/xml");
+    stylesDoc = parseXmlStrict(parser, stylesXmlStr, "word/styles.xml");
     boldStyleIds = collectBoldStyleIds(stylesDoc);
     const rFontsList = stylesDoc.getElementsByTagNameNS(W_NS, "rFonts");
     for (const rf of Array.from(rFontsList)) {
@@ -1016,7 +1039,7 @@ async function convertDocxFile(file, options) {
   const parsedDocs = [];
   for (const path of xmlPaths) {
     const xmlStr = await zip.file(path).async("string");
-    const doc = parser.parseFromString(xmlStr, "application/xml");
+    const doc = parseXmlStrict(parser, xmlStr, path);
     partsProcessed++;
     parsedDocs.push({ path, doc });
   }
@@ -1487,7 +1510,8 @@ async function convertDocxFile(file, options) {
   const outBlob = await zip.generateAsync({
     type: "blob",
     compression: "DEFLATE",
-    compressionOptions: { level: fastLevel }
+    compressionOptions: { level: fastLevel },
+    mimeType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
   });
 
   const elapsedMs = Math.round(performance.now() - t0);

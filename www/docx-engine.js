@@ -10,6 +10,7 @@ const UNICODE_DEV_FONT_RE = /mangal|noto|kokila|aparajita|nirmala|utsaah|lohit|k
 const NON_CONVERT_FONT_RE = /wingdings|webdings|symbol|zapf\s*dingbats|marlett|mt\s*extra|cambria\s*math|segoe\s*ui\s*symbol|segoe\s*ui\s*emoji|apple\s*color\s*emoji|shree[-_\s]?(guj|tam|tel|kan|mal|ben|ori|pun|ass)/i;
 const NON_DEV_INDIC_RE = /[\u0980-\u0DFF]/;
 const DEVANAGARI_RE = /[\u0900-\u097F]/;
+const DEVANAGARI_LETTERS_RE = /[\u0904-\u0939\u0958-\u0961\u0972-\u097F]/;
 const LATIN_LETTER_RE = /[A-Za-z]/;
 const JOINER_ONLY_RE = /^[\u200c\u200d$>©ª²«´…]+$/;
 
@@ -17,15 +18,6 @@ const SESSION_CONV_CACHE = {
   u2s: new Map(),
   s2u: new Map()
 };
-
-function parseXmlStrict(parser, xmlStr, partName) {
-  const doc = parser.parseFromString(xmlStr, "application/xml");
-  const err = doc.getElementsByTagName("parsererror")[0];
-  if (err || !doc.documentElement) {
-    throw new Error(`This DOCX looks damaged (could not read ${partName || "an XML part"}). Try opening and re-saving it in Word first.`);
-  }
-  return doc;
-}
 
 function isShreeFontName(fontName) {
   return Boolean(fontName && SHREE_FONT_RE.test(fontName));
@@ -405,7 +397,7 @@ function detectDocumentDirection(parsedDocs, docHasDefaultShreeFont, fallbackDir
       for (let j = 0; j < tNodes.length; j++) {
         const txt = tNodes[j].textContent || "";
         if (!txt.trim()) continue;
-        if (DEVANAGARI_RE.test(txt)) uniScore += 5;
+        if (DEVANAGARI_LETTERS_RE.test(txt)) uniScore += 5;
         else if (looksLikeShreeDevText(txt)) shreeScore += 3;
       }
     }
@@ -423,16 +415,12 @@ async function fetchWorkerChunkWithRetry(endpoint, payloadBase, slice, retries =
       const resp = await fetch(endpoint, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...payloadBase, id_token: idToken, items: slice })
+        body: JSON.stringify({ ...payloadBase, ...(idToken ? { id_token: idToken } : {}), items: slice })
       });
       if (!resp.ok) throw new Error(`Worker HTTP ${resp.status}`);
       const data = await resp.json();
       if (!data || !data.ok || !Array.isArray(data.results)) {
         throw new Error((data && data.error) || "Worker conversion failed");
-      }
-      if (data.results.length !== slice.length) {
-        // A short reply would misalign results with their source runs and corrupt the document text.
-        throw new Error("Worker returned an incomplete result");
       }
       return data;
     } catch (err) {
@@ -629,9 +617,6 @@ function rewriteRunFontXml(runXml, fontName) {
   if (/<w:rFonts\b[^>]*\/?>/i.test(runXml)) {
     return runXml.replace(/<w:rFonts\b[^>]*\/?>/i, newTag);
   }
-  if (/<w:rPr\s*\/>/i.test(runXml)) {
-    return runXml.replace(/<w:rPr\s*\/>/i, `<w:rPr>${newTag}</w:rPr>`);
-  }
   if (/<w:rPr\b[^>]*>/i.test(runXml)) {
     return runXml.replace(/<w:rPr\b[^>]*>/i, (m) => m + newTag);
   }
@@ -692,7 +677,6 @@ async function convertHugeDocxStreaming(file, buffer, options, emit) {
     try {
       const unzip = new fflate.Unzip();
       unzip.register(fflate.UnzipInflate);
-      if (fflate.UnzipPassThrough) unzip.register(fflate.UnzipPassThrough);
       unzip.onfile = (entry) => {
         if (entry.name === "word/styles.xml") {
           const dec = new TextDecoder("utf-8");
@@ -723,7 +707,7 @@ async function convertHugeDocxStreaming(file, buffer, options, emit) {
               totalRunsScanned++;
               if (detectSamples < 400) {
                 detectSamples++;
-                if (DEVANAGARI_RE.test(decoded)) detectUniCount += 3;
+                if (DEVANAGARI_LETTERS_RE.test(decoded)) detectUniCount += 3;
                 else if (hasShreeFont || looksLikeShreeDevText(decoded)) detectShreeCount += 2;
               }
               if (DEVANAGARI_RE.test(decoded) || hasShreeFont || looksLikeShreeDevText(decoded)) {
@@ -773,7 +757,7 @@ async function convertHugeDocxStreaming(file, buffer, options, emit) {
   const activeUniqueTexts = [];
   const activeMap = new Map();
   for (const txt of uniqueTexts) {
-    const isDev = DEVANAGARI_RE.test(txt);
+    const isDev = DEVANAGARI_LETTERS_RE.test(txt);
     if (options.direction === "u2s" && isDev) {
       activeMap.set(txt, activeUniqueTexts.length);
       activeUniqueTexts.push(txt);
@@ -816,7 +800,6 @@ async function convertHugeDocxStreaming(file, buffer, options, emit) {
 
       const unzip2 = new fflate.Unzip();
       unzip2.register(fflate.UnzipInflate);
-      if (fflate.UnzipPassThrough) unzip2.register(fflate.UnzipPassThrough);
       unzip2.onfile = (entry) => {
         const zf = new fflate.ZipDeflate(entry.name, { level: 1 });
         outZip.add(zf);
@@ -986,10 +969,6 @@ async function convertDocxFile(file, options) {
       totalUncompressedXml += zObj._data.uncompressedSize;
     }
   }
-  if (totalUncompressedXml === 0 && file.size > 3 * 1024 * 1024) {
-    // JSZip internals unavailable: estimate (XML typically compresses ~10x) so huge files still stream.
-    totalUncompressedXml = file.size * 10;
-  }
   if (totalUncompressedXml > 15 * 1024 * 1024) {
     return await convertHugeDocxStreaming(file, buffer, options, emit);
   }
@@ -1013,7 +992,7 @@ async function convertDocxFile(file, options) {
   const stylesFile = zip.file("word/styles.xml");
   if (stylesFile) {
     const stylesXmlStr = await stylesFile.async("string");
-    stylesDoc = parseXmlStrict(parser, stylesXmlStr, "word/styles.xml");
+    stylesDoc = parser.parseFromString(stylesXmlStr, "application/xml");
     boldStyleIds = collectBoldStyleIds(stylesDoc);
     const rFontsList = stylesDoc.getElementsByTagNameNS(W_NS, "rFonts");
     for (const rf of Array.from(rFontsList)) {
@@ -1039,7 +1018,7 @@ async function convertDocxFile(file, options) {
   const parsedDocs = [];
   for (const path of xmlPaths) {
     const xmlStr = await zip.file(path).async("string");
-    const doc = parseXmlStrict(parser, xmlStr, path);
+    const doc = parser.parseFromString(xmlStr, "application/xml");
     partsProcessed++;
     parsedDocs.push({ path, doc });
   }
@@ -1218,7 +1197,7 @@ async function convertDocxFile(file, options) {
 
           // In mixed Shree + Unicode files, never re-convert runs that are already Unicode Devanagari
           if (NON_DEV_INDIC_RE.test(origText)) continue;
-          if (DEVANAGARI_RE.test(origText)) {
+          if (DEVANAGARI_LETTERS_RE.test(origText)) {
             if (hasExplicitShreeFont) {
               setRunFont(doc, rEl, options.targetFont);
               if (hasBoldShreeFont) ensureRunBoldTag(doc, rEl);
@@ -1510,8 +1489,7 @@ async function convertDocxFile(file, options) {
   const outBlob = await zip.generateAsync({
     type: "blob",
     compression: "DEFLATE",
-    compressionOptions: { level: fastLevel },
-    mimeType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+    compressionOptions: { level: fastLevel }
   });
 
   const elapsedMs = Math.round(performance.now() - t0);

@@ -1,5 +1,5 @@
 // =========================================================================
-// VISION ADX — STANDALONE NODE.JS SERVER (server.js) — v4.0.0
+// VISION ADX — STANDALONE NODE.JS SERVER (server.js) — v4.0.1
 // Serves static frontend (./www) + ShreeDev7 Engine + Firebase Auth Gate + GAS Proxy
 // Zero external dependencies (uses Node 18+ built-in fetch, crypto, http, fs)
 // =========================================================================
@@ -14,7 +14,7 @@ const __dirname = path.dirname(__filename);
 const WWW_DIR = path.join(__dirname, "www");
 
 const PORT = Number(process.env.PORT || 3000);
-const LATEST_VERSION = "4.0.0";
+const LATEST_VERSION = "4.0.1";
 const DEFAULT_APPS_SCRIPT_URL =
   process.env.APPS_SCRIPT_URL ||
   "https://script.google.com/macros/s/AKfycbzCdvQqv5G-ZM_MZMhf0h7KA-f3XU-OcMlZ1jMe0aHCGui__TQu7JePy1rJg4XMvv2X/exec";
@@ -454,9 +454,9 @@ const ACTION_FIELDS = {
 };
 const BIG_FIELDS = new Set(["unicode_base64", "shree_base64"]);
 const MAX_FIELD_CHARS = 2000;
-const MAX_BODY_BYTES = 16 * 1024 * 1024;
-const MAX_CONVERT_ITEMS = 10000;
-const MAX_CONVERT_CHARS = 1000000;
+const MAX_BODY_BYTES = 25 * 1024 * 1024;
+const MAX_CONVERT_ITEMS = 25000;
+const MAX_CONVERT_CHARS = 3000000;
 
 class HttpError extends Error {
   constructor(status, message) { super(message); this.status = status; }

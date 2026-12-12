@@ -1,7 +1,6 @@
 // =========================================================================
-// VISION ADX — STANDALONE NODE.JS SERVER (server.js) — v4.0.1
-// Serves static frontend (./www) + ShreeDev7 Engine + Firebase Auth Gate + GAS Proxy
-// Zero external dependencies (uses Node 18+ built-in fetch, crypto, http, fs)
+// VISION ADX — STANDALONE NODE.JS SERVER (server.js) — v4.1.0
+// Precision SHREE-DEV7-0708 <-> Unicode Engine + Firebase Auth Gate + GAS Proxy
 // =========================================================================
 import http from "node:http";
 import fs from "node:fs";
@@ -14,7 +13,7 @@ const __dirname = path.dirname(__filename);
 const WWW_DIR = path.join(__dirname, "www");
 
 const PORT = Number(process.env.PORT || 3000);
-const LATEST_VERSION = "4.0.1";
+const LATEST_VERSION = "4.1.0";
 const DEFAULT_APPS_SCRIPT_URL =
   process.env.APPS_SCRIPT_URL ||
   "https://script.google.com/macros/s/AKfycbzCdvQqv5G-ZM_MZMhf0h7KA-f3XU-OcMlZ1jMe0aHCGui__TQu7JePy1rJg4XMvv2X/exec";
@@ -95,10 +94,11 @@ function formatServerTime() {
 }
 
 // =========================================================================
-// SHREE-DEV7-0708 <-> UNICODE CONVERSION ENGINE (Server-Side Protected)
+// HIGH-PRECISION SHREE-DEV7-0708 <-> UNICODE CONVERSION ENGINE (v4.1.0)
 // =========================================================================
 const ShreeDev7 = (() => {
   const V3_S2U_RULES = [
+    // Independent Vowels & Combined Matras (longest first)
     ["A°m", "ऑ"], ["Am°", "ऑ"], ["Am±", "आँ"], ["Am¡", "औ"], ["Am¢", "औं"],
     ["Amo", "ओ"], ["Am|", "ओं"], ["Am}", "ओ\uE003"], ["Am]", "ओं\uE003"], ["Am£", "औ\uE003"], ["Am¤", "औं\uE003"],
     ["Am", "आ"], ["A±", "अँ"], ["A°", "ॲ"], ["A", "अ"],
@@ -106,12 +106,28 @@ const ShreeDev7 = (() => {
     ["D$", "ऊ"], ["C", "उ"],
     ["E¡", "ऐ"], ["E¢", "ऐं"], ["Eo", "ऐ"], ["E|", "ऐं"], ["E}", "ऐ\uE003"], ["E]", "ऐं\uE003"], ["E£", "ऐ\uE003"], ["E¤", "ऐं\uE003"], ["E°", "ॲ"], ["E", "ए"],
     ["G$", "ऋ"], ["G", "ऋ"], ["F$", "ऋ"], ["F", "ऋ"], ["D", "ऊ"],
+
+    // Special 'क' (H$) combinations & nukta/u-matra forms
     ["H$ê$", "करू"], ["H$é", "करु"], ["H$¥", "कृ"],
-    ["H$", "क"], ["\\$", "फ"], ["’$", "फ"], ["º$", "क्त"], ["¸$", "क्क"], ["¹$", "क्व"],
+    ["H$mo", "को"], ["H$m|", "कों"], ["H$m}", "को\uE003"], ["H$m]", "कों\uE003"],
+    ["H$m¡", "कौ"], ["H$m¢", "कौं"], ["H$m£", "कौ\uE003"], ["H$m¤", "कौं\uE003"],
+    ["H$m°", "कॉ"], ["H$m", "का"],
+    ["H$o", "के"], ["H$|", "कें"], ["H$}", "के\uE003"], ["H$]", "कें\uE003"],
+    ["H$¡", "कै"], ["H$¢", "कैं"], ["H$£", "कै\uE003"], ["H$¤", "कैं\uE003"],
+    ["H$r", "की"], ["H$s", "की"], ["H$t", "कीं"], ["H$u", "की\uE003"], ["H$v", "कीं\uE003"],
+    ["H$w", "कु"], ["H$þ", "कु"], ["H$x", "कु"], ["H$y", "कू"], ["H$ÿ", "कू"],
+    ["H$", "क"],
+
+    // Other '$' & '>' base consonants (फ, क्त, क्क, क्व, ट, ठ, ड, ढ, छ, ङ, ष्ट, ष्ठ, ट्ट, ठ्ठ, ड्ड)
+    ["\\$", "फ"], ["’$", "फ"], ["º$", "क्त"], ["¸$", "क्क"], ["¹$", "क्व"],
     ["S>", "ड"], ["Q>", "ट"], ["R>", "ठ"], ["T>", "ढ"], ["N>", "छ"], ["L>", "ङ"], ["L", "ङ"],
     ["ï>", "ष्ट"], ["ð>", "ष्ठ"], ["Å>", "ट्ट"], ["Ç>", "ठ्ठ"], ["È>", "ड्ड"],
-    ["Îm", "त्त"], ["‚m", "ज्ज"], ["Àm", "च"], ["Ëm", "त"],
-    ["Ým", "न"], ["ë", "ल्"], ["ì", "व्"], ["ñ", "स्"], ["å", "म्"],
+
+    // Half-form + kana full consonants
+    ["Îm", "त्त"], ["‚m", "ज्ज"], ["Àm", "च"], ["Ëm", "त"], ["Ým", "न"],
+    ["ë", "ल्"], ["ì", "व्"], ["ñ", "स्"], ["å", "म्"],
+
+    // Half consonants & conjuncts
     ["³", "क्"], ["Š", "क्"], ["»", "ख्"], ["½", "ग्"], ["¾", "ग्न"], ["¿", "घ्"],
     ["À", "च्"], ["ƒ", "च्च"], ["Á", "ज्"], ["Â", "झ्"], ["‚", "ज्ज्"],
     ["Ê", "ण्"], ["Ë", "त्"], ["Î", "त्त्"], ["Ï", "थ्"], ["Ì", "त्र"], ["Í¶", "त्र्य"], ["Í`", "त्र्य"], ["Í", "त्र्य"],
@@ -123,12 +139,16 @@ const ShreeDev7 = (() => {
     ["ó", "स्त्र"], ["ø", "ह्य"], ["÷", "ह्म"], ["ö", "हृ"], ["ù", "ळ्"], ["ú", "क्ष्"],
     ["ûb", "श्ल"], ["ûc", "श्ल"], ["û", "श्ल"], ["ü", "श्च"], ["ý", "श्न"], ["œ", "श्व"], ["¼", "ख्र"], ["«", "्र"], ["´", "्र"],
     ["ç", "्य"], ["‰", "्व"],
+
+    // Full consonants
     ["I", "ख"], ["J", "ग"], ["K", "घ"], ["M", "च"], ["O", "ज"], ["P", "झ"], ["Ä", "ञ"],
     ["U", "ण"], ["V", "त"], ["W", "थ"], ["X", "द"], ["Y", "ध"], ["Z", "न"],
     ["n", "प"], ["~", "ब"], ["^", "भ"], ["_", "म"], ["‘", "म"],
     ["¶", "य"], ["`", "य"], ["a", "र"], ["b", "ल"], ["c", "ल"], ["d", "व"],
     ["e", "श"], ["f", "ष"], ["g", "स"], ["h", "ह"], ["i", "ळ"],
     ["j", "क्ष"], ["k", "ज्ञ"], ["l", "श्र"],
+
+    // Post-base Matras & Reph combinations
     ["m°", "ॉ"], ["m±", "ाँ"], ["m¡", "ौ"], ["m¢", "ौं"], ["mo", "ो"], ["m|", "ों"],
     ["m}", "ो\uE003"], ["m]", "ों\uE003"], ["m¤", "ौं\uE003"], ["m£", "ौ\uE003"],
     ["¤", "ैं\uE003"], ["£", "ै\uE003"],
@@ -139,6 +159,8 @@ const ShreeDev7 = (() => {
     ["°", "ॅ"], ["±", "ँ"], ["§", "ं"], ["¨", "ं"], ["²", "्"],
     ["$$…", " :"], ["…", "ः"], ["@", "ऽ"],
     ["&&", "॥"], ["&", "।"],
+
+    // Fallbacks
     ["H", "क"], ["\\", "फ"], ["’", "फ"], ["º", "क्त"], ["S", "ड"], ["Q", "ट"], ["R", "ठ"], ["T", "ढ"], ["N", "छ"], ["¸", "क्क"], ["$", ""], ["Ÿ", ""]
   ];
 
@@ -254,8 +276,15 @@ const ShreeDev7 = (() => {
 
   function normalizeSplitGlyphs(text) {
     let s = text;
-    s = s.replace(/([H\\’º¸¹GF])([wyþÿ¥o|\}\]¡¢§¨°±«´‰²©ª]+)([$])/g, "$1$3$2");
-    s = s.replace(/([SQRTNLïðÅÇÈ])([wyþÿ¥o|\}\]¡¢§¨°±«´‰²©ª]+)(>)/g, "$1$3$2");
+    // Remove accidental spaces inserted inside Shree-Dev ligatures (e.g., "H $", "S >", "{ H$")
+    s = s.replace(/([H\\’º¸¹GFê])\s+([$])/g, "$1$2");
+    s = s.replace(/([SQRTNLïðÅÇÈ])\s+(>)/g, "$1$2");
+    s = s.replace(/([{\[pq])\s+(?=[H\\’º¸¹SQRTNLïðÅÇÈIJKMOPUVWXYZnabcdefghijkl~^_¶`])/g, "$1");
+    s = s.replace(/(?<=[H\\’º¸¹SQRTNLïðÅÇÈIJKMOPUVWXYZnabcdefghijkl~^_¶`$>])\s+([mro|}\]¡¢£¤stuvwyþÿ¥§¨©ª²°±«´‰])/g, "$1");
+
+    // Reorder matras/ukars/reph that got typed or split BEFORE '$' or '>'
+    s = s.replace(/([H\\’º¸¹GF])([mro|}\]¡¢£¤stuvwyþÿ¥§¨°±«´‰²©ª]+)([$])/g, "$1$3$2");
+    s = s.replace(/([SQRTNLïðÅÇÈ])([mro|}\]¡¢£¤stuvwyþÿ¥§¨°±«´‰²©ª]+)(>)/g, "$1$3$2");
     s = s.replace(/X²>/g, "द्");
     s = s.replace(/(ê)([§¨©ª]+)([$])/g, "$1$3$2");
     s = s.replace(/([QTSR])(?=[o|\}\]¡¢wþyÿ¥§¨©ª])/g, "$1>");
@@ -266,9 +295,11 @@ const ShreeDev7 = (() => {
   function dtpAutoClean(s) {
     return s
       .replace(/\u00A0/g, " ")
-      .replace(/[ \t]{2,}/g, " ")
-      .replace(/([\u0915-\u0939\u0958-\u095F\u0933]) +([\u093E-\u094C\u0949\u0945\u0902\u0903\u0901])/g, "$1$2")
+      // Remove stray space ONLY between a Devanagari consonant/halant and its matra/anusvara (never between two words!)
+      .replace(/([\u0915-\u0939\u0958-\u095F\u0933\u094D]) +([\u093E-\u094C\u0949\u0945\u0902\u0903\u0901])/g, "$1$2")
+      // Remove space before punctuation, NOT after punctuation
       .replace(/ +([,.;?!।॥ः])/g, "$1")
+      // Strip stray visarga immediately after punctuation or start of line
       .replace(/([।॥'"!\)\.,\?\d\s])ः+/g, "$1")
       .replace(/^ः+(?=\S)/gm, "")
       .replace(/""/g, '"')
@@ -294,10 +325,13 @@ const ShreeDev7 = (() => {
     const C = "[\u0915-\u0939\u0958-\u095F\u0933]";
     s = s.replace(new RegExp(`\\uE004(${C})(\\u094D?)`, "g"), "$1\u093C$2");
     s = s.replace(/\uE004/g, "\u093C");
-    const reShortI = new RegExp(`([\uE001\uE002])((?:${C}\u093C?्)*${C}\u093C?)`, "g");
+
+    // Attach short-i ('ि' / 'िं') across the entire consonant conjunct cluster
+    const reShortI = new RegExp(`([\uE001\uE002])((?:${C}\u093C?\u094D)*${C}\u093C?)`, "g");
     s = s.replace(reShortI, (_, marker, cluster) => cluster + (marker === "\uE002" ? "िं" : "ि"));
     s = s.replace(/\uE001/g, "ि").replace(/\uE002/g, "िं");
 
+    // Attach Reph ('र्') before the entire syllable (cluster + matras + anusvara)
     const reReph = new RegExp(`((?:${C}\u093C?\u094D)*${C}\u093C?[\u093C\u093E-\u094C\u0949\u0945\u0901\u0902\u0903]*)\uE003`, "g");
     s = s.replace(reReph, "र्$1");
     s = s.replace(/([\u0905-\u0914\u090B][\u0901\u0902\u0903]*)\uE003/g, "र्$1");
@@ -308,10 +342,10 @@ const ShreeDev7 = (() => {
     s = tidy(
       s
         .replace(/श्लल/g, "श्ल")
-        .replace(/ाे/g, "ो").replace(/ाै/g, "ौ")
+        .replace(/ाे/g, "ो").replace(/ाै/g, "ौ").replace(/ाॅ/g, "ॉ")
         .replace(/ोे+/g, "ो").replace(/ौै+/g, "ौ")
         .replace(/ेे+/g, "े").replace(/ुु+/g, "ु")
-        .replace(/ूू+/g, "ू").replace(/ाा+/g, "ा").replace(/िि+/g, "ि")
+        .replace(/ूू+/g, "ू").replace(/ाा+/g, "ा").replace(/िि+/g, "ि").replace(/ीी+/g, "ी")
         .replace(/ं+/g, "ं").replace(/ः+/g, "ः").replace(/ँ+/g, "ँ")
         .replace(/\u094Dः/g, "\u094D")
         .replace(/ऐे/g, "ऐ").replace(/ई([ेी])/g, "ई")
@@ -335,6 +369,10 @@ const ShreeDev7 = (() => {
     if (!input) return "";
     let s = input
       .normalize("NFC")
+      // Clean accidental double matras or split vowels in Unicode input before converting to Shree-Dev
+      .replace(/अा/g, "आ").replace(/अे/g, "ए").replace(/अै/g, "ऐ").replace(/अो/g, "ओ").replace(/अौ/g, "औ")
+      .replace(/ाे/g, "ो").replace(/ाै/g, "ौ").replace(/ाॅ/g, "ॉ")
+      .replace(/([\u093E-\u094C\u0945\u0949])\1+/g, "$1")
       .replace(/\u0930\u094D\u200D/g, "\u0931\u094D")
       .replace(/[\u2060\u200C\u200D\uFEFF]/g, "");
 

@@ -227,6 +227,18 @@ function setRunFont(doc, rEl, fontName) {
   rFonts.removeAttributeNS(W_NS, "asciiTheme");
   rFonts.removeAttributeNS(W_NS, "hAnsiTheme");
   rFonts.removeAttributeNS(W_NS, "cstheme");
+  if (!isShreeFontName(fontName)) {
+    for (const ch of Array.from(rPr.childNodes)) {
+      if (ch.nodeType !== 1 || ch.namespaceURI !== W_NS) continue;
+      if (ch.localName === "spacing") {
+        const val = Number(ch.getAttributeNS(W_NS, "val") || ch.getAttribute("w:val"));
+        if (!Number.isNaN(val) && val < 0) rPr.removeChild(ch);
+      } else if (ch.localName === "w") {
+        const val = Number(ch.getAttributeNS(W_NS, "val") || ch.getAttribute("w:val"));
+        if (!Number.isNaN(val) && val < 100) rPr.removeChild(ch);
+      }
+    }
+  }
 }
 
 function isSimpleTextRun(rEl) {
@@ -247,7 +259,8 @@ function getSerializedRPr(rEl, serializer) {
 }
 
 const DEV_LEADING_MARK_RE = /^([\u0900-\u0903\u093A-\u094F\u0951-\u0957\u0962\u0963]+)(.*)$/s;
-const SHREE_LEADING_MARK_RE = /^([\u200c\u200d$>©ª²«´…m¡°|}]+)(.*)$/s;
+const SHREE_LEADING_MARK_RE = /^([\u200c\u200d$>©ª²«´…m¡¢£¤°±|}\]rstuvwyþÿ¥o§¨]+)(.*)$/s;
+const SHREE_TRAILING_PREFIX_RE = /^(.*?)([{\[pq]+)$/s;
 
 function normalizeSplitVowels(s) {
   return s
@@ -306,12 +319,24 @@ function mergeRunsInContainer(container, serializer) {
             currT.textContent = m[2];
             pulled = true;
           }
-        } else if (prevText && !/\s$/.test(prevText) && (getRunFontNames(prevRun).some(isShreeFontName) || looksLikeShreeDevText(prevText))) {
-          const m = currTxt.match(SHREE_LEADING_MARK_RE);
+        } else if (prevText && (getRunFontNames(prevRun).some(isShreeFontName) || looksLikeShreeDevText(prevText) || getRunFontNames(node).some(isShreeFontName) || looksLikeShreeDevText(currTxt))) {
+          const m = !/\s$/.test(prevText) ? currTxt.match(SHREE_LEADING_MARK_RE) : null;
           if (m) {
             prevT.textContent = prevText + m[1];
             currT.textContent = m[2];
             pulled = true;
+          } else if (!/^\s/.test(currTxt)) {
+            const pm = prevText.match(SHREE_TRAILING_PREFIX_RE);
+            if (pm) {
+              prevT.textContent = pm[1];
+              currT.textContent = pm[2] + currTxt;
+              if (/^\s|\s$/.test(prevT.textContent)) prevT.setAttributeNS(XML_NS, "xml:space", "preserve");
+              if (/^\s|\s$/.test(currT.textContent)) currT.setAttributeNS(XML_NS, "xml:space", "preserve");
+              if (!prevT.textContent) {
+                container.removeChild(prevRun);
+                mergedCount++;
+              }
+            }
           }
         }
 
@@ -869,7 +894,12 @@ async function convertHugeDocxStreaming(file, buffer, options, emit) {
 
             if (!changed) return runXml;
             const dstFont = options.direction === "u2s" ? (boldRun ? u2sBoldFont : options.targetFont) : options.targetFont;
-            return rewriteRunFontXml(updatedRun, dstFont);
+            let outRun = rewriteRunFontXml(updatedRun, dstFont);
+            if (options.direction === "s2u") {
+              outRun = outRun.replace(/<w:spacing\b[^>]*w:val="-\d+"[^>]*\/>/gi, "");
+              outRun = outRun.replace(/<w:w\b[^>]*w:val="(?:[1-9]?\d)"[^>]*\/>/gi, "");
+            }
+            return outRun;
           });
         };
 
@@ -1034,8 +1064,8 @@ async function convertDocxFile(file, options) {
   }
 
   const u2sBoldFont =
-    options.targetFont && /0?708/i.test(options.targetFont)
-      ? options.targetFont.replace(/0?708/i, "0709")
+    options.targetFont && /0?708\b/i.test(options.targetFont)
+      ? options.targetFont.replace(/0?708\b/i, "0709")
       : "SHREE-DEV7-0709";
 
   emit(20, `Font Detected: ${options.direction === "u2s" ? "Unicode → SHREE-DEV7" : "SHREE-DEV7 → Unicode"}`, `${partsProcessed} XML part(s)`);
@@ -1075,6 +1105,21 @@ async function convertDocxFile(file, options) {
   const pendingJobs = [];
   for (let pIdx = 0; pIdx < parsedDocs.length; pIdx++) {
     const { path, doc } = parsedDocs[pIdx];
+    if (options.direction === "s2u") {
+      for (const pPr of Array.from(doc.getElementsByTagNameNS(W_NS, "pPr"))) {
+        for (const rPr of Array.from(pPr.childNodes)) {
+          if (rPr.nodeType === 1 && rPr.localName === "rPr" && rPr.namespaceURI === W_NS) {
+            const rf = rPr.getElementsByTagNameNS(W_NS, "rFonts")[0];
+            if (rf) {
+              for (const attr of ["ascii", "hAnsi", "cs", "eastAsia"]) {
+                const v = rf.getAttributeNS(W_NS, attr) || rf.getAttribute("w:" + attr);
+                if (v && isShreeFontName(v)) rf.setAttributeNS(W_NS, "w:" + attr, options.targetFont);
+              }
+            }
+          }
+        }
+      }
+    }
     if (options.mergeRuns !== false) {
       const containers = [
         ...Array.from(doc.getElementsByTagNameNS(W_NS, "p")),

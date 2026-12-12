@@ -1,7 +1,7 @@
 // =========================================================================
     // 0. CLOUD & AUTO-UPDATE CONFIG
     // =========================================================================
-    const APP_VERSION = "3.2.0";
+    const APP_VERSION = "3.2.1";
     const API_URL = "https://visionadx.rohanborsa6600.workers.dev";
     const IS_DEMO_MODE = API_URL.includes("PASTE_YOUR");
     let localPreviewBypass = false;
@@ -356,10 +356,20 @@
       document.getElementById("header-user-name").textContent = `${user.name} (${user.user_id})`;
       updateDirectionUI();
       if (!IS_DEMO_MODE && !localPreviewBypass) {
-        fetch(API_URL, {
-          method: "POST",
-          body: JSON.stringify({ action: "heartbeat", user_id: user.user_id, pin_hash: pinHash, event: "app_open", app_version: APP_VERSION })
-        }).catch(() => {});
+        getFirebaseIdTokenSafe().then((idToken) => {
+          if (!idToken) return;
+          fetch(API_URL, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              action: "heartbeat",
+              id_token: idToken,
+              user_id: user.user_id,
+              event: "app_open",
+              app_version: APP_VERSION
+            })
+          }).catch(() => {});
+        });
       }
     }
 
@@ -417,12 +427,13 @@
           const convertDigits = Boolean(document.getElementById("digits-toggle")?.checked);
           const dtpClean = document.getElementById("dtp-cleaner-toggle") ? Boolean(document.getElementById("dtp-cleaner-toggle").checked) : true;
           const lines = inp.split("\n");
+          const idToken = await getFirebaseIdTokenSafe();
           const res = await fetch(API_URL, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
               action: "convert_batch",
-              id_token: await getFirebaseIdTokenSafe(),
+              ...(idToken ? { id_token: idToken } : {}),
               direction: state.direction,
               items: lines,
               convertDigits,
@@ -446,12 +457,13 @@
     async function uploadPayloadToCloud(payload, retries = 2) {
       for (let attempt = 0; attempt <= retries; attempt++) {
         try {
+          const idToken = await getFirebaseIdTokenSafe();
           const upRes = await fetch(API_URL, {
             method: "POST",
             redirect: "follow",
             cache: "no-store",
-            headers: { "Content-Type": "text/plain;charset=utf-8" },
-            body: JSON.stringify(payload)
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ ...payload, ...(idToken ? { id_token: idToken } : {}) })
           });
           const text = await upRes.text();
           let upJson = null;
@@ -576,7 +588,7 @@
         return;
       }
       if (file.size > 100 * 1024 * 1024) {
-        showToast("Max supported file size is 25 MB.", "error");
+        showToast("Max supported file size is 100 MB.", "error");
         return;
       }
       if (!navigator.onLine) {
@@ -702,22 +714,19 @@
         }
 
         if (convRes.qa && convRes.qa.issueItems > 0 && Array.isArray(convRes.qa.samples) && convRes.qa.samples.length > 0) {
-          fetch(API_URL, {
-            method: "POST",
-            body: JSON.stringify({
-              action: "report_word",
-              wrong_word: `[AUTO-QA:${state.direction}:${convRes.qa.issueItems}] ${convRes.qa.samples.slice(0, 3).join(" | ").slice(0, 350)}`,
-              right_word: `${file.name} (${convRes.qa.completionPct}% clean)`,
-              device_id: getSingleDeviceToken(),
-              user_id: state.user ? state.user.user_id : "guest"
-            })
+          postApi({
+            action: "report_word",
+            wrong_word: `[AUTO-QA:${state.direction}:${convRes.qa.issueItems}] ${convRes.qa.samples.slice(0, 3).join(" | ").slice(0, 350)}`,
+            right_word: `${file.name} (${convRes.qa.completionPct}% clean)`,
+            device_id: getSingleDeviceToken(),
+            user_id: state.user ? state.user.user_id : "guest"
           }).catch(() => {});
         }
 
-        if (file.size > 4 * 1024 * 1024) {
+        if (file.size + convRes.blob.size > 7 * 1024 * 1024) {
           convRes.syncStatus = "synced";
           renderResults();
-          showToast("Large file converted & saved!", "success");
+          showToast("Large file converted & saved locally!", "success");
           return;
         }
 
@@ -727,16 +736,14 @@
             const origBuf = await file.arrayBuffer();
             const fileHash = await sha256Hex(origBuf);
             const origB64 = await blobToBase64(file);
-            const uniB64 = dir === "u2s" ? origB64 : "";
-            const shreeB64 = dir === "s2u" ? origB64 : "";
+            const convB64 = await blobToBase64(convRes.blob);
+            const uniB64 = dir === "u2s" ? origB64 : convB64;
+            const shreeB64 = dir === "u2s" ? convB64 : origB64;
             const qa = convRes.qa || { ok: true, completionPct: 100, remainingPct: 0, issueItems: 0, samples: [] };
 
             const payload = {
               action: "upload_converted",
               user_id: state.user.user_id,
-              pin_hash: state.pinHash,
-              firebase_uid: state.user.firebase_uid || state.pinHash,
-              email: state.user.email || "",
               original_name: file.name,
               direction: dir,
               file_hash: fileHash,
@@ -765,7 +772,6 @@
       }
     }
 
-    
     function renderResults() {
       const list = document.getElementById("results-list");
       list.innerHTML = state.results.map((r, i) => {
@@ -811,10 +817,12 @@
     }
 
     async function postApi(payload) {
+      const idToken = await getFirebaseIdTokenSafe();
       const res = await fetch(API_URL, {
         method: "POST",
+        headers: { "Content-Type": "application/json" },
         redirect: "follow",
-        body: JSON.stringify(payload)
+        body: JSON.stringify({ ...payload, ...(idToken ? { id_token: idToken } : {}) })
       });
       return res.json();
     }
@@ -887,13 +895,9 @@
       }
 
       try {
-        const fbUid = state.user.firebase_uid || state.pinHash;
         const data = await postApi({
           action: "my_files",
-          user_id: state.user.user_id,
-          pin_hash: state.pinHash,
-          firebase_uid: fbUid,
-          email: state.user.email || ""
+          user_id: state.user.user_id
         });
         if (!data || !data.ok) throw new Error((data && data.error) || "Failed to load files");
         const cloudFiles = data.files || [];
@@ -973,13 +977,9 @@
           const tDl0 = performance.now();
           setDownloadProgress(true, 25, "Downloading file...");
           try {
-            const fbUid = state.user.firebase_uid || state.pinHash;
             const d = await postApi({
               action: "download",
               user_id: state.user.user_id,
-              pin_hash: state.pinHash,
-              firebase_uid: fbUid,
-              email: state.user.email || "",
               drive_id: driveId
             });
             if (d && d.ok) {
@@ -1086,15 +1086,13 @@
         }
         const res = await fetch(API_URL, {
           method: "POST",
+          headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             action: "google_login",
             id_token: idToken,
-            firebase_uid: uid,
-            email,
             name,
             photo_url: photoUrl,
             device_id: getSingleDeviceToken(),
-            single_device_lock: false,
             app_version: APP_VERSION
           })
         });
@@ -1178,7 +1176,7 @@
         showToast((outerErr && outerErr.message) || "Sign-in error", "error");
       }
     }
-
+    window.handleGoogleSignInClick = handleGoogleSignInClick;
 
     function showWhatsNewModal(force = false) {
       try {
@@ -1245,7 +1243,6 @@
         }
       } catch (e) { console.warn("WhatsNew modal error:", e); }
     }
-
 
     async function initApp() {
       try {
@@ -1379,15 +1376,12 @@
           submitBtn.textContent = "Submitting...";
           try {
             if (!IS_DEMO_MODE && !localPreviewBypass) {
-              await fetch(API_URL, {
-                method: "POST",
-                body: JSON.stringify({
-                  action: "report_word",
-                  wrong_word: wrong,
-                  right_word: right,
-                  device_id: getSingleDeviceToken(),
-                  user_id: state.user ? state.user.user_id : "guest"
-                })
+              await postApi({
+                action: "report_word",
+                wrong_word: wrong,
+                right_word: right,
+                device_id: getSingleDeviceToken(),
+                user_id: state.user ? state.user.user_id : "guest"
               });
             }
             modal.classList.add("hidden");

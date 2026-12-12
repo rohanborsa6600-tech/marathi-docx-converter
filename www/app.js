@@ -422,6 +422,7 @@
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
               action: "convert_batch",
+              id_token: await getFirebaseIdTokenSafe(),
               direction: state.direction,
               items: lines,
               convertDigits,
@@ -648,6 +649,7 @@
           dtpClean,
           convertDigits,
           forceShree,
+          getAuthToken: getFirebaseIdTokenSafe,
           onProgress: (p) => {
             setConvProgress(p);
           }
@@ -1051,6 +1053,18 @@
         firebaseAuth.setPersistence(firebase.auth.Auth.Persistence.LOCAL).catch(() => {});
       }
     } catch (fbErr) { console.error("Firebase init error:", fbErr); }
+
+    async function getFirebaseIdTokenSafe() {
+      try {
+        if (typeof firebaseAuth !== "undefined" && firebaseAuth && firebaseAuth.currentUser) {
+          return await firebaseAuth.currentUser.getIdToken();
+        }
+        if (window.firebase && firebase.auth && firebase.auth().currentUser) {
+          return await firebase.auth().currentUser.getIdToken();
+        }
+      } catch (_) {}
+      return "";
+    }
 
     async function completeGoogleBackendLogin(fbUser) {
       if (!fbUser) return;

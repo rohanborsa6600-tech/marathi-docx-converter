@@ -945,12 +945,39 @@ async function convertDocxFile(file, options) {
             }
           }
 
-          // Fix split अ + ा/े/ै/ो/ौ across runs
+          // Fix split अ/आ/ए + ा/े/ै/ो/ौ/ॅ/ॉ and cross-run kanha-matra pairs
           if (prev.endsWith("अ") && curr.startsWith("ा")) {
             allT[ti - 1].textContent = prev.slice(0, -1) + "आ";
             allT[ti].textContent = curr.slice(1);
           } else if (prev.endsWith("अ") && curr.startsWith("े")) {
             allT[ti - 1].textContent = prev.slice(0, -1) + "ए";
+            allT[ti].textContent = curr.slice(1);
+          } else if (prev.endsWith("अ") && curr.startsWith("ै")) {
+            allT[ti - 1].textContent = prev.slice(0, -1) + "ऐ";
+            allT[ti].textContent = curr.slice(1);
+          } else if (prev.endsWith("अ") && curr.startsWith("ो")) {
+            allT[ti - 1].textContent = prev.slice(0, -1) + "ओ";
+            allT[ti].textContent = curr.slice(1);
+          } else if (prev.endsWith("अ") && curr.startsWith("ौ")) {
+            allT[ti - 1].textContent = prev.slice(0, -1) + "औ";
+            allT[ti].textContent = curr.slice(1);
+          } else if (prev.endsWith("अ") && curr.startsWith("ॅ")) {
+            allT[ti - 1].textContent = prev.slice(0, -1) + "ॲ";
+            allT[ti].textContent = curr.slice(1);
+          } else if (prev.endsWith("अ") && curr.startsWith("ॉ")) {
+            allT[ti - 1].textContent = prev.slice(0, -1) + "ऑ";
+            allT[ti].textContent = curr.slice(1);
+          } else if (prev.endsWith("आ") && curr.startsWith("े")) {
+            allT[ti - 1].textContent = prev.slice(0, -1) + "ओ";
+            allT[ti].textContent = curr.slice(1);
+          } else if (prev.endsWith("आ") && curr.startsWith("ै")) {
+            allT[ti - 1].textContent = prev.slice(0, -1) + "औ";
+            allT[ti].textContent = curr.slice(1);
+          } else if (prev.endsWith("आ") && curr.startsWith("ॅ")) {
+            allT[ti - 1].textContent = prev.slice(0, -1) + "ऑ";
+            allT[ti].textContent = curr.slice(1);
+          } else if (prev.endsWith("ए") && curr.startsWith("े")) {
+            allT[ti - 1].textContent = prev.slice(0, -1) + "ऐ";
             allT[ti].textContent = curr.slice(1);
           } else if (prev.endsWith("ा") && curr.startsWith("े")) {
             allT[ti - 1].textContent = prev.slice(0, -1) + "ो";
@@ -958,9 +985,20 @@ async function convertDocxFile(file, options) {
           } else if (prev.endsWith("ा") && curr.startsWith("ै")) {
             allT[ti - 1].textContent = prev.slice(0, -1) + "ौ";
             allT[ti].textContent = curr.slice(1);
+          } else if (prev.endsWith("ा") && curr.startsWith("ॅ")) {
+            allT[ti - 1].textContent = prev.slice(0, -1) + "ॉ";
+            allT[ti].textContent = curr.slice(1);
+          } else if (prev.endsWith("े") && curr.startsWith("ा")) {
+            allT[ti - 1].textContent = prev.slice(0, -1) + "ो";
+            allT[ti].textContent = curr.slice(1);
+          } else if (prev.endsWith("ै") && curr.startsWith("ा")) {
+            allT[ti - 1].textContent = prev.slice(0, -1) + "ौ";
+            allT[ti].textContent = curr.slice(1);
           } else if (prev.endsWith("ो") && curr.startsWith("े")) {
             allT[ti].textContent = curr.slice(1);
           } else if (prev.endsWith("ौ") && curr.startsWith("ै")) {
+            allT[ti].textContent = curr.slice(1);
+          } else if (prev.endsWith("ा") && curr.startsWith("ा")) {
             allT[ti].textContent = curr.slice(1);
           }
         }
@@ -978,7 +1016,96 @@ async function convertDocxFile(file, options) {
       }
     }
 
+    if (options.direction === "s2u") {
+      const allFinalT = doc.getElementsByTagNameNS(W_NS, "t");
+      for (let fi = 0; fi < allFinalT.length; fi++) {
+        let s = allFinalT[fi].textContent || "";
+        if (!s || !DEVANAGARI_RE.test(s)) continue;
+        const origS = s;
+        s = s
+          .replace(/अा/g, "आ")
+          .replace(/अे/g, "ए")
+          .replace(/अै/g, "ऐ")
+          .replace(/अो/g, "ओ")
+          .replace(/अौ/g, "औ")
+          .replace(/अॅ/g, "ॲ")
+          .replace(/अॉ/g, "ऑ")
+          .replace(/आे/g, "ओ")
+          .replace(/आै/g, "औ")
+          .replace(/आॅ/g, "ऑ")
+          .replace(/एे/g, "ऐ")
+          .replace(/एॅ/g, "ॲ")
+          .replace(/ाे/g, "ो")
+          .replace(/ाै/g, "ौ")
+          .replace(/ाॅ/g, "ॉ")
+          .replace(/ेा/g, "ो")
+          .replace(/ैा/g, "ौ")
+          .replace(/ोे/g, "ो")
+          .replace(/ौै/g, "ौ")
+          .replace(/([\u0902\u0901])([\u093E-\u094C\u0945\u0949])/g, "$2$1")
+          .replace(/([\u093E-\u094C\u0945\u0949])\1+/g, "$1")
+          .replace(/\u0902{2,}/g, "\u0902");
+        if (s !== origS) allFinalT[fi].textContent = s;
+      }
+    }
+
     zip.file(path, serializer.serializeToString(doc));
+  }
+
+  // Recompute QA on final post-merge paragraphs for s2u so split-run pre-merge alerts don't falsely trigger
+  let finalQa = qa;
+  if (options.direction === "s2u") {
+    const RE_PUA = /[\uE000-\uF8FF]/g;
+    const RE_DANGLING_REPH = /(?:^|\s)\u0930\u094D(?=[\s.,;:!?\u0964\u0965]|$)/g;
+    const RE_DETACHED_SHORT_I = /(?:^|\s|[^\u0915-\u0939\u0958-\u095F\u0933\u093C\u094D])\u093F/g;
+    const RE_DOUBLE_MATRA = /[\u093E-\u094C\u0962\u0963]{2,}/g;
+    let totalP = 0;
+    let issueP = 0;
+    let puaCount = 0;
+    let rephCount = 0;
+    const postSamples = [];
+
+    for (const { doc } of parsedDocs) {
+      const pList = doc.getElementsByTagNameNS(W_NS, "p");
+      for (let pi = 0; pi < pList.length; pi++) {
+        const tList = pList[pi].getElementsByTagNameNS(W_NS, "t");
+        let pText = "";
+        for (let ti = 0; ti < tList.length; ti++) pText += (tList[ti].textContent || "");
+        const trimmed = pText.trim();
+        if (!trimmed) continue;
+        totalP++;
+
+        const mPua = trimmed.match(RE_PUA);
+        const mReph = trimmed.match(RE_DANGLING_REPH);
+        const mShortI = trimmed.match(RE_DETACHED_SHORT_I);
+        const mMatra = trimmed.match(RE_DOUBLE_MATRA);
+
+        if (mPua) puaCount += mPua.length;
+        if (mReph) rephCount += mReph.length;
+
+        if (mPua || mReph || mShortI || mMatra) {
+          issueP++;
+          if (postSamples.length < 6) {
+            const tag = mPua ? "[PUA]" : mReph ? "[REPH]" : "[MATRA]";
+            postSamples.push(`${tag} ${trimmed.slice(0, 80)}`);
+          }
+        }
+      }
+    }
+
+    const denom = Math.max(1, totalP);
+    const pct = Math.max(0, Math.min(100, Number((((denom - issueP) / denom) * 100).toFixed(2))));
+    finalQa = {
+      totalItems: totalP,
+      cleanItems: Math.max(0, totalP - issueP),
+      issueItems: issueP,
+      leftoverCount: 0,
+      puaCount,
+      danglingRephCount: rephCount,
+      completionPct: pct,
+      remainingPct: Number((100 - pct).toFixed(2)),
+      samples: postSamples
+    };
   }
 
   emit(92, "Packing DOCX file...", "Compressing output");
@@ -1005,6 +1132,6 @@ async function convertDocxFile(file, options) {
     elapsedMs,
     detectedDirection: options.direction,
     previewSamples,
-    qa
+    qa: finalQa
   };
 }

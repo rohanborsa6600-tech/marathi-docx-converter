@@ -1,5 +1,5 @@
 // =========================================================================
-// DOCX XML ENGINE (High-Speed Worker-Backed + Auto Font Detect + Progress) — v3.8.2
+// DOCX XML ENGINE (High-Speed Worker-Backed + Auto Font Detect + Progress) — v3.8.3
 // =========================================================================
 const W_NS = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
 const M_NS = "http://schemas.openxmlformats.org/officeDocument/2006/math";
@@ -433,7 +433,7 @@ function detectDocumentDirection(parsedDocs, docHasDefaultShreeFont, fallbackDir
   return shreeScore > uniScore ? "s2u" : "u2s";
 }
 
-async function fetchWorkerChunkWithRetry(endpoint, payloadBase, slice, retries = 3) {
+async function fetchWorkerChunkWithRetry(endpoint, payloadBase, slice, retries = 3, getAuthToken = null) {
   for (let attempt = 0; attempt <= retries; attempt++) {
     try {
       const idToken = typeof getAuthToken === "function" ? await getAuthToken() : "";
@@ -452,8 +452,8 @@ async function fetchWorkerChunkWithRetry(endpoint, payloadBase, slice, retries =
       if (attempt === retries) {
         if (slice.length > 40) {
           const mid = Math.ceil(slice.length / 2);
-          const left = await fetchWorkerChunkWithRetry(endpoint, payloadBase, slice.slice(0, mid), 1);
-          const right = await fetchWorkerChunkWithRetry(endpoint, payloadBase, slice.slice(mid), 1);
+          const left = await fetchWorkerChunkWithRetry(endpoint, payloadBase, slice.slice(0, mid), 1, getAuthToken);
+          const right = await fetchWorkerChunkWithRetry(endpoint, payloadBase, slice.slice(mid), 1, getAuthToken);
           return {
             ok: true,
             results: [...left.results, ...right.results],
@@ -516,7 +516,6 @@ async function convertBatchViaWorker(items, options, onChunkProgress) {
     return { results, qa };
   }
 
-  // Larger batches + higher concurrency = 3x-5x faster over Cloudflare
   const MAX_ITEMS = uncachedItems.length > 5000 ? 600 : 180;
   const MAX_CHARS = uncachedItems.length > 5000 ? 90000 : 40000;
   const chunks = [];
@@ -554,7 +553,7 @@ async function convertBatchViaWorker(items, options, onChunkProgress) {
       const myIdx = nextIdx++;
       const ch = chunks[myIdx];
       const reqBytes = JSON.stringify(ch.slice).length;
-      const data = await fetchWorkerChunkWithRetry(endpoint, payloadBase, ch.slice, 3);
+      const data = await fetchWorkerChunkWithRetry(endpoint, payloadBase, ch.slice, 3, options.getAuthToken);
       const resBytes = JSON.stringify(data.results || []).length;
       totalBytesTransferred += reqBytes + resBytes;
       if (data.qa) {
@@ -594,7 +593,6 @@ async function convertBatchViaWorker(items, options, onChunkProgress) {
   qa.ok = qa.issueItems === 0;
   return { results, qa };
 }
-
 
 function loadFflateOnce() {
   if (window.fflate) return Promise.resolve(window.fflate);
@@ -696,7 +694,6 @@ async function convertHugeDocxStreaming(file, buffer, options, emit) {
     };
   };
 
-  // Pass 1: Stream unzip to detect direction & collect unique texts
   const stylesChunks = [];
   await new Promise((resolve, reject) => {
     try {
@@ -746,7 +743,6 @@ async function convertHugeDocxStreaming(file, buffer, options, emit) {
         });
         entry.start();
       };
-      // Feed in 1MB chunks
       (async () => {
         const STEP = 1024 * 1024;
         for (let off = 0; off < fileU8.length; off += STEP) {
@@ -778,7 +774,6 @@ async function convertHugeDocxStreaming(file, buffer, options, emit) {
     }
   }
 
-  // Filter uniqueTexts to only those needed for the chosen direction
   const activeUniqueTexts = [];
   const activeMap = new Map();
   for (const txt of uniqueTexts) {
@@ -992,7 +987,6 @@ async function convertDocxFile(file, options) {
   const buffer = await file.arrayBuffer();
   const zip = await JSZip.loadAsync(buffer);
 
-  // Check uncompressed XML size — if > 15 MB (e.g. 967 MB Shabdkosh XML), use low-RAM Streaming Mode!
   let totalUncompressedXml = 0;
   for (const [p, zObj] of Object.entries(zip.files)) {
     if (/^word\/.*\.xml$/i.test(p) && zObj._data && typeof zObj._data.uncompressedSize === "number") {
@@ -1053,7 +1047,6 @@ async function convertDocxFile(file, options) {
     parsedDocs.push({ path, doc });
   }
 
-  // Auto Font Detection
   if (options.autoDetect !== false) {
     const detected = detectDocumentDirection(parsedDocs, docHasDefaultShreeFont, options.direction);
     if (detected !== options.direction) {
@@ -1087,7 +1080,6 @@ async function convertDocxFile(file, options) {
           rf.setAttributeNS(W_NS, "w:" + attr, options.targetFont);
           stylesModified = true;
         } else if (options.direction === "u2s" && val && UNICODE_DEV_FONT_RE.test(val)) {
-          // Keep ascii/hAnsi as Latin font in styles.xml so English runs inheriting Normal style don't break
           if (attr === "ascii" || attr === "hAnsi") {
             rf.setAttributeNS(W_NS, "w:" + attr, docDefaultLatinFont);
           } else {
@@ -1240,7 +1232,6 @@ async function convertDocxFile(file, options) {
             continue;
           }
 
-          // In mixed Shree + Unicode files, never re-convert runs that are already Unicode Devanagari
           if (NON_DEV_INDIC_RE.test(origText)) continue;
           if (DEVANAGARI_LETTERS_RE.test(origText)) {
             if (hasExplicitShreeFont) {
@@ -1320,7 +1311,6 @@ async function convertDocxFile(file, options) {
           let curr = allT[ti].textContent || "";
           if (!prev || !curr) continue;
 
-          // Fix detached nukta (़) at end of prev run before a consonant in curr run
           if (prev.endsWith("\u093C")) {
             const mC = curr.match(RE_LEADING_CONS);
             if (mC) {
@@ -1331,7 +1321,6 @@ async function convertDocxFile(file, options) {
             }
           }
 
-          // Fix detached short-i (ि / िं / ि़ / ि़ं) at end of prev run before a consonant cluster in curr run
           if (prev.endsWith("\u093F\u093C\u0902")) {
             const mCl = curr.match(RE_LEADING_CLUSTER);
             if (mCl) {
@@ -1366,7 +1355,6 @@ async function convertDocxFile(file, options) {
             }
           }
 
-          // Fix split अ/आ/ए + ा/े/ै/ो/ौ/ॅ/ॉ and cross-run kanha-matra pairs
           if (prev.endsWith("अ") && curr.startsWith("ा")) {
             allT[ti - 1].textContent = prev.slice(0, -1) + "आ";
             allT[ti].textContent = curr.slice(1);
@@ -1473,7 +1461,6 @@ async function convertDocxFile(file, options) {
     zip.file(path, serializer.serializeToString(doc));
   }
 
-  // Recompute QA on final post-merge paragraphs for s2u so split-run pre-merge alerts don't falsely trigger
   let finalQa = qa;
   if (options.direction === "s2u") {
     const RE_PUA = /[\uE000-\uF8FF]/g;

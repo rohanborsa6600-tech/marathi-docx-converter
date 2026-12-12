@@ -1,12 +1,10 @@
 // =========================================================================
     // 0. CLOUD & AUTO-UPDATE CONFIG
     // =========================================================================
-    const APP_VERSION = "3.9.6";
+    const APP_VERSION = "3.2.0";
     const API_URL = "https://visionadx.rohanborsa6600.workers.dev";
     const IS_DEMO_MODE = API_URL.includes("PASTE_YOUR");
     let localPreviewBypass = false;
-    const MAX_DOCX_MB = 100;
-    const MAX_RESULTS_KEPT = 10;
 
 // =========================================================================
     // 3. ONLINE GATE, AUTH, SECURE POST CALLS, RETRY QUEUE & AUTO-UPDATE
@@ -23,7 +21,7 @@
 
     const FONT_OPTIONS = {
       u2s: ["SHREE-DEV7-0708", "SHREE-DEV7-0708E", "SHREE-DEV7-0714"],
-      s2u: ["Noto Serif Devanagari", "Noto Sans Devanagari", "Mangal"]
+      s2u: ["Nirmala UI", "Mangal", "Noto Sans Devanagari", "Noto Serif Devanagari"]
     };
 
     function showToast(msg, type = "info") {
@@ -89,54 +87,6 @@
         H[4]=(H[4]+e)>>>0; H[5]=(H[5]+f)>>>0; H[6]=(H[6]+g)>>>0; H[7]=(H[7]+h)>>>0;
       }
       return Array.from(H).map((v) => v.toString(16).padStart(8, "0")).join("");
-    }
-
-    async function fetchWithTimeout(url, init = {}, ms = 30000) {
-      const ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
-      const timer = ctrl ? setTimeout(() => ctrl.abort(), ms) : null;
-      try {
-        return await fetch(url, ctrl ? { ...init, signal: ctrl.signal } : init);
-      } catch (err) {
-        if (err && err.name === "AbortError") throw new Error("Request timed out. Please check your connection and retry.");
-        throw err;
-      } finally {
-        if (timer) clearTimeout(timer);
-      }
-    }
-
-    // Attaches a fresh Firebase ID token so the server can verify the caller (server must check it).
-    function waitForAuthUser(ms) {
-      return new Promise((resolve) => {
-        try {
-          if (typeof firebaseAuth === "undefined" || !firebaseAuth) return resolve(null);
-          if (firebaseAuth.currentUser) return resolve(firebaseAuth.currentUser);
-          let done = false;
-          let un = null;
-          const finish = (u) => {
-            if (done) return;
-            done = true;
-            clearTimeout(timer);
-            try { if (un) un(); } catch {}
-            resolve(u || null);
-          };
-          const timer = setTimeout(() => finish(firebaseAuth.currentUser), ms);
-          un = firebaseAuth.onAuthStateChanged((u) => finish(u));
-        } catch { resolve(null); }
-      });
-    }
-
-    // Fresh Firebase ID token (waits briefly for Firebase to restore the saved login after app start).
-    async function getAuthToken() {
-      try {
-        const u = await waitForAuthUser(5000);
-        return u ? await u.getIdToken() : "";
-      } catch { return ""; }
-    }
-
-    async function attachIdToken(payload) {
-      const tk = await getAuthToken();
-      if (tk) payload.id_token = tk;
-      return payload;
     }
 
     async function sha256Hex(input) {
@@ -366,7 +316,7 @@
         return false;
       }
       try {
-        const res = await fetchWithTimeout(`${API_URL}?action=ping&version=${encodeURIComponent(APP_VERSION)}&_t=${Date.now()}`, { redirect: "follow" }, 12000);
+        const res = await fetch(`${API_URL}?action=ping&version=${encodeURIComponent(APP_VERSION)}&_t=${Date.now()}`, { redirect: "follow" });
         const data = await res.json();
         if (!data.ok) throw new Error(data.error || "Server offline");
         document.getElementById("offline-gate").classList.add("hidden");
@@ -406,9 +356,10 @@
       document.getElementById("header-user-name").textContent = `${user.name} (${user.user_id})`;
       updateDirectionUI();
       if (!IS_DEMO_MODE && !localPreviewBypass) {
-        attachIdToken({ action: "heartbeat", user_id: user.user_id, pin_hash: pinHash, event: "app_open", app_version: APP_VERSION })
-          .then((hb) => fetch(API_URL, { method: "POST", body: JSON.stringify(hb) }))
-          .catch(() => {});
+        fetch(API_URL, {
+          method: "POST",
+          body: JSON.stringify({ action: "heartbeat", user_id: user.user_id, pin_hash: pinHash, event: "app_open", app_version: APP_VERSION })
+        }).catch(() => {});
       }
     }
 
@@ -455,7 +406,6 @@
 
     let liveTextTimer = null;
     let liveTextSeq = 0;
-    let liveTextErrShownAt = 0;
     function runLiveText() {
       const inp = document.getElementById("text-input").value;
       const outEl = document.getElementById("text-output");
@@ -466,22 +416,19 @@
         try {
           const convertDigits = Boolean(document.getElementById("digits-toggle")?.checked);
           const dtpClean = document.getElementById("dtp-cleaner-toggle") ? Boolean(document.getElementById("dtp-cleaner-toggle").checked) : true;
-          const lines = inp.split(/\r?\n/);
-          const liveToken = await getAuthToken();
-          const res = await fetchWithTimeout(API_URL, {
+          const lines = inp.split("\n");
+          const res = await fetch(API_URL, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
               action: "convert_batch",
-              id_token: liveToken,
               direction: state.direction,
               items: lines,
               convertDigits,
               dtpClean,
               remotePatches: state.remotePatches || []
             })
-          }, 20000);
-          if (!res.ok) throw new Error(`Server error (${res.status})`);
+          });
           const data = await res.json();
           if (seq !== liveTextSeq) return;
           if (data && data.ok) {
@@ -490,32 +437,21 @@
             } else {
               outEl.value = data.result || "";
             }
-            liveTextErrShownAt = 0;
-          } else {
-            throw new Error((data && data.error) || "Conversion failed");
           }
-        } catch (err) {
-          if (seq !== liveTextSeq) return;
-          const now = Date.now();
-          if (now - liveTextErrShownAt > 8000) {
-            liveTextErrShownAt = now;
-            showToast((err && err.message) || "Could not convert text. Check your connection.", "error");
-          }
-        }
+        } catch {}
       }, 250);
     }
 
     async function uploadPayloadToCloud(payload, retries = 2) {
       for (let attempt = 0; attempt <= retries; attempt++) {
         try {
-          await attachIdToken(payload);
-          const upRes = await fetchWithTimeout(API_URL, {
+          const upRes = await fetch(API_URL, {
             method: "POST",
             redirect: "follow",
             cache: "no-store",
             headers: { "Content-Type": "text/plain;charset=utf-8" },
             body: JSON.stringify(payload)
-          }, 90000);
+          });
           const text = await upRes.text();
           let upJson = null;
           try { upJson = JSON.parse(text); } catch {}
@@ -638,8 +574,8 @@
         showToast("Please select a valid .docx file.", "error");
         return;
       }
-      if (file.size > MAX_DOCX_MB * 1024 * 1024) {
-        showToast(`Max supported file size is ${MAX_DOCX_MB} MB.`, "error");
+      if (file.size > 100 * 1024 * 1024) {
+        showToast("Max supported file size is 25 MB.", "error");
         return;
       }
       if (!navigator.onLine) {
@@ -729,7 +665,6 @@
         convRes.syncError = "";
 
         state.results.unshift(convRes);
-        if (state.results.length > MAX_RESULTS_KEPT) state.results.length = MAX_RESULTS_KEPT;
         renderResults();
         syncCard.classList.add("hidden");
 
@@ -874,24 +809,17 @@
     }
 
     async function postApi(payload) {
-      await attachIdToken(payload);
-      const res = await fetchWithTimeout(API_URL, {
+      const res = await fetch(API_URL, {
         method: "POST",
         redirect: "follow",
         body: JSON.stringify(payload)
-      }, 60000);
-      if (!res.ok) {
-        let msg = `Server error (${res.status})`;
-        try { const j = await res.json(); if (j && j.error) msg = j.error; } catch {}
-        throw new Error(msg);
-      }
+      });
       return res.json();
     }
 
     const LocalFileDB = (() => {
       const DB_NAME = "visionadx_files_db";
       const STORE = "files";
-      let dbPromise = null;
       function openDB() {
         return new Promise((resolve, reject) => {
           if (!window.indexedDB) return reject(new Error("No IndexedDB"));
@@ -901,43 +829,28 @@
               req.result.createObjectStore(STORE, { keyPath: "key" });
             }
           };
-          req.onsuccess = () => {
-            const db = req.result;
-            db.onversionchange = () => { db.close(); dbPromise = null; };
-            resolve(db);
-          };
+          req.onsuccess = () => resolve(req.result);
           req.onerror = () => reject(req.error);
         });
       }
-      function getDB() {
-        if (!dbPromise) dbPromise = openDB().catch((e) => { dbPromise = null; throw e; });
-        return dbPromise;
-      }
-      function runTx(mode, fn) {
-        return getDB().then((db) => new Promise((resolve, reject) => {
-          const tx = db.transaction(STORE, mode);
-          let result;
-          try { result = fn(tx.objectStore(STORE)); } catch (e) { reject(e); return; }
-          tx.oncomplete = () => resolve(result && "result" in result ? result.result : undefined);
-          tx.onerror = () => reject(tx.error);
-          tx.onabort = () => reject(tx.error);
-        }));
-      }
       async function saveBlob(key, blob, meta) {
         try {
-          await runTx("readwrite", (st) => st.put({ key, blob, meta, savedAt: Date.now() }));
+          const db = await openDB();
+          const tx = db.transaction(STORE, "readwrite");
+          tx.objectStore(STORE).put({ key, blob, meta, savedAt: Date.now() });
         } catch {}
       }
       async function getBlob(key) {
         try {
-          const rec = await runTx("readonly", (st) => st.get(key));
-          return rec ? rec.blob : null;
+          const db = await openDB();
+          return await new Promise((resolve) => {
+            const req = db.transaction(STORE, "readonly").objectStore(STORE).get(key);
+            req.onsuccess = () => resolve(req.result ? req.result.blob : null);
+            req.onerror = () => resolve(null);
+          });
         } catch { return null; }
       }
-      async function deleteBlob(key) {
-        try { await runTx("readwrite", (st) => st.delete(key)); } catch {}
-      }
-      return { saveBlob, getBlob, deleteBlob };
+      return { saveBlob, getBlob };
     })();
 
     function getMyFilesCacheKey() {
@@ -952,21 +865,9 @@
     }
 
     function writeMyFilesCache(files) {
-      const list = files || [];
       try {
-        localStorage.setItem(getMyFilesCacheKey(), JSON.stringify(list.slice(0, 60)));
+        localStorage.setItem(getMyFilesCacheKey(), JSON.stringify((files || []).slice(0, 60)));
       } catch {}
-      // Free offline copies of entries that dropped off the list so IndexedDB doesn't grow forever.
-      for (const f of list.slice(60)) {
-        if (f && f.local_key) {
-          LocalFileDB.deleteBlob(`${f.local_key}_uni`);
-          LocalFileDB.deleteBlob(`${f.local_key}_shree`);
-        }
-      }
-    }
-
-    function outputNameFor(originalName, kind) {
-      return String(originalName || "converted").replace(/\.docx$/i, "") + (kind === "uni" ? "_Unicode.docx" : "_ShreeDev0708.docx");
     }
 
     async function loadMyFiles() {
@@ -994,21 +895,7 @@
         });
         if (!data || !data.ok) throw new Error((data && data.error) || "Failed to load files");
         const cloudFiles = data.files || [];
-        const localOnly = [];
-        for (const c of cached) {
-          if (!c.local_only) continue;
-          const cTime = Date.parse(c.timestamp);
-          const twin = cloudFiles.find((cf) => {
-            if (cf.original_name !== c.original_name) return false;
-            const t = Date.parse(cf.timestamp);
-            return !isNaN(t) && !isNaN(cTime) && Math.abs(t - cTime) < 10 * 60 * 1000;
-          });
-          if (twin) {
-            if (!twin.local_key) twin.local_key = c.local_key; // keep offline copy attached to the cloud entry
-          } else {
-            localOnly.push(c);
-          }
-        }
+        const localOnly = cached.filter((c) => c.local_only && !cloudFiles.some((cf) => cf.original_name === c.original_name && cf.timestamp === c.timestamp));
         const merged = [...localOnly, ...cloudFiles];
         writeMyFilesCache(merged);
         renderMyFiles(merged, false);
@@ -1048,7 +935,7 @@
         <div class="liquid-glass rounded-[22px] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <div class="font-semibold text-sm text-slate-900">${escapeHtml(f.original_name)}</div>
-            <div class="text-xs text-slate-500 mt-0.5">${escapeHtml(formatIndiaTime(f.timestamp))} • ${escapeHtml(f.size_kb)} KB ${f.local_key ? "• Saved Offline" : ""}</div>
+            <div class="text-xs text-slate-500 mt-0.5">${escapeHtml(formatIndiaTime(f.timestamp))} • ${f.size_kb} KB ${f.local_key ? "• Saved Offline" : ""}</div>
           </div>
           <div class="flex gap-2">
             <button type="button" data-fidx="${idx}" data-kind="uni" class="btn-cloud-dl px-3 py-1.5 rounded-lg bg-indigo-50 text-indigo-700 text-xs font-semibold hover:bg-indigo-100">Unicode</button>
@@ -1063,14 +950,15 @@
           const kind = btn.dataset.kind;
           if (isDemo) {
             const blob = kind === "uni" ? f.uniBlob : f.shreeBlob;
-            triggerDownload(blob, outputNameFor(f.original_name, kind));
+            triggerDownload(blob, f.original_name);
             return;
           }
 
           if (f.local_key) {
             const localBlob = await LocalFileDB.getBlob(`${f.local_key}_${kind}`);
             if (localBlob) {
-              triggerDownload(localBlob, outputNameFor(f.original_name, kind));
+              const outName = f.original_name.replace(/\.docx$/i, "") + (kind === "uni" ? "_Unicode.docx" : "_ShreeDev0708.docx");
+              triggerDownload(localBlob, outName);
               return;
             }
           }
@@ -1407,18 +1295,6 @@
         try { if (firebaseAuth) await firebaseAuth.signOut(); } catch {}
         clearSession();
         state.user = null;
-        state.pinHash = "";
-        state.results = [];
-        state.demoFiles = [];
-        convQueue.length = 0;
-        for (const id of ["results-list", "my-files-list"]) {
-          const el = document.getElementById(id);
-          if (el) el.innerHTML = "";
-        }
-        for (const id of ["text-input", "text-output"]) {
-          const el = document.getElementById(id);
-          if (el) el.value = "";
-        }
         document.getElementById("app-shell").classList.add("hidden");
         document.getElementById("auth-screen").classList.remove("hidden");
       });
